@@ -760,13 +760,28 @@ export class Sim {
     }
     // Hand items back: standing still with a full pack (then keep going until done).
     const still = Math.hypot(this.moveX, this.moveZ) < 0.2;
-    // (Any pile or processor output holding that kind takes it back, uncapped.)
+    // (Any pile or processor output holding that kind takes it back, uncapped.) Never items the current quest
+    // or an open pad needs, and never when the pack holds nothing but that station's own goods (that is a
+    // full pack of what it makes, not something to make room for).
+    let needed: Set<ItemKind> | null = null;
     for (const d of inReach) {
       if (d.type !== 'pile' && d.type !== 'processor') continue;
       const kind = d.type === 'pile' ? d.item : this.data.recipes[d.recipe].output;
-      if (p.returning !== d.id && !(still && p.stack.length >= p.capacity && p.pickedFrom !== d.id)) continue;
+      if (p.returning !== d.id) {
+        if (!(still && p.stack.length >= p.capacity && p.pickedFrom !== d.id)) continue;
+        if (p.stack.every((x) => x === kind)) continue;
+        needed ??= this.neededItems();
+        if (needed.has(kind)) continue;
+      }
       const i = p.stack.lastIndexOf(kind);
-      if (i < 0) continue;
+      if (i < 0) {
+        // Done handing back: the station is free to pick from again (and won't take back what we pick).
+        if (p.returning === d.id) {
+          p.returning = null;
+          p.pickedFrom = d.id;
+        }
+        continue;
+      }
       p.stack.splice(i, 1);
       const rs = this.state.stations[d.id];
       if (rs.kind === 'pile') rs.count++;
@@ -776,6 +791,28 @@ export class Sim {
       return true;
     }
     return false;
+  }
+
+  /** Items the current quest or any open (visible, unfinished) pad still needs: never handed back. */
+  neededItems(): Set<ItemKind> {
+    const out = new Set<ItemKind>();
+    const s = this.state;
+    for (const def of this.data.pads) {
+      const ps = s.pads[def.id];
+      if (!ps?.visible || ps.done || !def.materials) continue;
+      const rem = this.padRemaining(def.id).mats;
+      for (const k in rem) if ((rem[k as ItemKind] ?? 0) > 0) out.add(k as ItemKind);
+    }
+    const q = this.data.quests[s.quest.index];
+    if (q) {
+      const g = q.guide as { item?: ItemKind } | undefined;
+      if (g?.item) out.add(g.item);
+      if (q.goal.type === 'stat') {
+        const m = /^(?:craft|served|harvest|pickup|deliver)\.(\w+)$/.exec(q.goal.stat);
+        if (m && m[1] in this.data.items) out.add(m[1] as ItemKind);
+      }
+    }
+    return out;
   }
 
   private playerPick(): boolean {
