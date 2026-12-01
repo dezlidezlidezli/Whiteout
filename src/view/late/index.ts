@@ -50,6 +50,7 @@ export function createLatePresentation(o: LateOptions): LatePresentation {
   const credits = new Credits(o.hudRoot, o.tap);
   // Only one full-screen sheet at a time (credits, Journal, Settings).
   journal.blocked = () => credits.open;
+  journal.onCredits = () => credits.show(ctx.sim);
   credits.onShow = () => {
     if (journal.isOpen) journal.close();
     const settings = Array.from(o.hudRoot.querySelectorAll('.fk-sheet.fk-open')).find((e) => !e.classList.contains('fk-journal'));

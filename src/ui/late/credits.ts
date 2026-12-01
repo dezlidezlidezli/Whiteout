@@ -32,7 +32,7 @@ export class Credits {
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-label', 'The Long Night is over');
     el.innerHTML = `
-      <div class="fk-cr-card">
+      <div class="fk-cr-scroll"><div class="fk-cr-card">
         <div class="fk-cr-sun">${ICON_SUN}</div>
         <h1 class="fk-cr-l" style="--k:0">The Long Night is over</h1>
         <p class="fk-cr-l" style="--k:1">It started with one small kettle and a fire that would not go out.
@@ -48,9 +48,9 @@ export class Credits {
         <p class="fk-cr-l fk-cr-time" style="--k:8">${playTime(t.playTime)} by the fire</p>
         <p class="fk-cr-l fk-cr-thanks" style="--k:9">Thank you for keeping the kettle warm.</p>
         <p class="fk-cr-l fk-cr-next" style="--k:10">The caravans have heard. Open Season begins.</p>
-        <button type="button" class="fk-cr-go fk-cr-l" style="--k:11">Into Open Season</button>
         <div class="fk-cr-l fk-cr-made" style="--k:12">Frostkettle — made with warmth</div>
-      </div>`;
+      </div></div>
+      <div class="fk-cr-foot"><button type="button" class="fk-cr-go">Into Open Season</button></div>`;
     this.root.appendChild(el);
     this.el = el;
     el.querySelector('.fk-cr-go')!.addEventListener('click', () => {

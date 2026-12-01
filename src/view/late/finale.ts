@@ -113,14 +113,6 @@ export class FinaleDirector implements LatePart, MoodSource {
   private get creditsKey(): string {
     return `fk-credits-seen-${this.ctx.sim.state.seed}`;
   }
-  private creditsSeen(): boolean {
-    try {
-      return localStorage.getItem(this.creditsKey) === '1';
-    } catch {
-      return false;
-    }
-  }
-
   // ------------------------------------------------------------------ ground: greener thaw + lingering snow
 
   // ------------------------------------------------------------------ state
@@ -139,13 +131,11 @@ export class FinaleDirector implements LatePart, MoodSource {
       this.camT = this.gradeT;
       this.start(false);
     } else if (f.phase === 'done') {
+      // A save already past the finale (loaded, imported, moved between Safari and the Home Screen app)
+      // goes straight to Open Season: the cinematic and credits only play when the finale happens live.
+      // The credits can be watched again from the Journal.
       this.gradeT = 1e6;
-      if (!this.creditsSeen()) {
-        // Closed the app before the thank-you card: go straight to the celebrating camp.
-        this.camT = this.L + this.D + 6;
-        this.start(false);
-        this.cw = 1;
-      } else this.stop(true);
+      this.stop(true);
     } else {
       this.gradeT = -1;
       this.stop(true);

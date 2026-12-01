@@ -155,6 +155,9 @@ export class Journal {
     this.settingsBtn = b;
   }
 
+  /** Re-watch the thank-you card (offered on the Stats page once the Long Night is over). */
+  onCredits: (() => void) | null = null;
+
   /** Another full-screen sheet (the credits card) is up: the Journal waits. */
   blocked: () => boolean = () => false;
 
@@ -194,6 +197,16 @@ export class Journal {
     for (const [k, b] of this.tabBtns) b.classList.toggle('fk-sel', k === p);
     const sim = this.getSim();
     this.body.innerHTML = p === 'stats' ? statsPage(sim) : p === 'valley' ? valleyPage(sim) : foundPage(sim);
+    if (p === 'stats' && sim.state.finale.phase === 'done' && this.onCredits) {
+      const b = h('button', 'fk-act fk-jcredits', 'Watch the credits again');
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        this.tap();
+        this.close();
+        window.setTimeout(() => this.onCredits?.(), 250);
+      });
+      this.body.appendChild(b);
+    }
   }
 }
 
