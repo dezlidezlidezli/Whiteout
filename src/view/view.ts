@@ -521,6 +521,79 @@ export class View {
     return { total, missing };
   }
 
+  /**
+   * Debug/e2e: drawn walls = solid walls. (a) every wall solid, sampled every 0.25 m along its line, has
+   * drawn wall geometry above 0.35 m within 0.4 m; (b) every drawn wall vertex above 0.35 m lies on a solid
+   * (within 0.3 m). Walls are rebuilt here from the same calls the dressing used (not from merged meshes).
+   */
+  debugWallFidelity(): { solidSamples: number; undrawn: { x: number; z: number }[]; drawnSamples: number; unsolid: { x: number; z: number }[] } {
+    const CELL = 0.5;
+    const hash = new Map<string, number[]>();
+    const key = (x: number, z: number) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
+    const verts: number[] = [];
+    const meshes: THREE.Mesh[] = [];
+    for (const wd of this.dressing.wallDraws) {
+      const o = wd.make();
+      o.updateMatrixWorld(true);
+      o.traverse((c) => {
+        const m = c as THREE.Mesh;
+        if (!m.isMesh) return;
+        meshes.push(m);
+        const pos = m.geometry.attributes.position;
+        const v = new THREE.Vector3();
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+          if (v.y < 0.35) continue;
+          verts.push(v.x, v.z);
+          const k = key(v.x, v.z);
+          let l = hash.get(k);
+          if (!l) hash.set(k, (l = []));
+          l.push(v.x, v.z);
+        }
+      });
+    }
+    const near = (x: number, z: number, r: number) => {
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+        const l = hash.get(`${Math.floor(x / CELL) + i},${Math.floor(z / CELL) + j}`);
+        if (!l) continue;
+        for (let k = 0; k < l.length; k += 2) if (Math.hypot(l[k] - x, l[k + 1] - z) <= r) return true;
+      }
+      return false;
+    };
+    const ray = new THREE.Raycaster();
+    const down = new THREE.Vector3(0, -1, 0);
+    const solids = wallSolids(this.data.dressing);
+    const undrawn: { x: number; z: number }[] = [];
+    let solidSamples = 0;
+    for (const w of solids) {
+      const long = w.hw >= w.hd;
+      const half = (long ? w.hw : w.hd) - 0.15;
+      for (let t = -half; t <= half + 1e-6; t += 0.25) {
+        const x = long ? w.x + t : w.x;
+        const z = long ? w.z : w.z + t;
+        solidSamples++;
+        if (near(x, z, 0.4)) continue;
+        // Rails between fence posts are long quads with few vertices: fall back to a ray.
+        let hit = false;
+        for (const off of [0, 0.1, -0.1]) {
+          ray.set(new THREE.Vector3(long ? x : x + off, 10, long ? z + off : z), down);
+          const h = ray.intersectObjects(meshes, false)[0];
+          if (h && h.point.y > 0.35) { hit = true; break; }
+        }
+        if (!hit) undrawn.push({ x: +x.toFixed(2), z: +z.toFixed(2) });
+      }
+    }
+    const unsolid: { x: number; z: number }[] = [];
+    let drawnSamples = 0;
+    for (let i = 0; i < verts.length; i += 2 * 3) {
+      drawnSamples++;
+      const x = verts[i];
+      const z = verts[i + 1];
+      if (!solids.some((w) => Math.abs(x - w.x) <= w.hw + 0.3 && Math.abs(z - w.z) <= w.hd + 0.3)) unsolid.push({ x: +x.toFixed(2), z: +z.toFixed(2) });
+    }
+    return { solidSamples, undrawn: undrawn.slice(0, 40), drawnSamples, unsolid: unsolid.slice(0, 40) };
+  }
+
   /** Debug/e2e: the snow must be pressed flat at every point of every floor/path of every open area. */
   debugSnowUnderFloors(): { samples: number; bad: { area: string; x: number; z: number; v: number }[] } {
     const bad: { area: string; x: number; z: number; v: number }[] = [];

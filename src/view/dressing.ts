@@ -235,6 +235,17 @@ function alongLoop(pts: XZ[], s: number): { x: number; z: number; nx: number; nz
   return { x: pts[0][0], z: pts[0][1], nx: 0, nz: 1 };
 }
 
+/** Palisade sides: the banked snow faces away from the Hearth (out into the cold), the rails face in. */
+function wallSides(points: XZ[], hearth: { x: number; z: number }): { snowSide: 1 | -1; railSide: 1 | -1 } {
+  const [a, b] = [points[0], points[1] ?? points[0]];
+  const lx = b[1] - a[1];
+  const lz = -(b[0] - a[0]);
+  const mx = (a[0] + b[0]) / 2 - hearth.x;
+  const mz = (a[1] + b[1]) / 2 - hearth.z;
+  const s: 1 | -1 = lx * mx + lz * mz >= 0 ? 1 : -1;
+  return { snowSide: s, railSide: s === 1 ? -1 : 1 };
+}
+
 function segDist(px: number, pz: number, a: XZ, b: XZ): number {
   const dx = b[0] - a[0];
   const dz = b[1] - a[1];
@@ -263,6 +274,8 @@ export class DressingView {
   private scatter: THREE.InstancedMesh[] = [];
   /** Merged walls/landmarks/clutter/barriers (for debug coverage checks). */
   readonly solidMeshes: THREE.Mesh[] = [];
+  /** How every wall/fence was drawn (rebuilt on demand by the drawn = solid e2e check). */
+  readonly wallDraws: { kind: 'fence' | 'palisade'; make: () => THREE.Object3D }[] = [];
   readonly mask: SnowMask;
   private data: GameData;
 
@@ -283,6 +296,7 @@ export class DressingView {
       keepOut.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + r) ||
       belts.some((pts) => pts.some((_, i) => i > 0 && segDist(x, z, pts[i - 1], pts[i]) < 1.0 + r));
 
+    const campRects = data.areas.find((ar) => ar.id === 'camp')?.rects ?? [];
     data.dressing.forEach((a, ai) => {
       const rand = rng(ai * 131 + 17);
       const flatRoots: THREE.Object3D[] = [];
@@ -338,6 +352,8 @@ export class DressingView {
       a.paths.forEach((p, i) => {
         // Inside the warm camp meadow the ground itself shows the worn earth: no snowy strips.
         if (a.area === 'camp' && p.type === 'trampled') return;
+        // Trodden-snow strips never cross the camp meadow (they read as pale slabs on the grass).
+        if (p.type === 'trampled' && p.points.some(([x, z]) => campRects.some((r) => x > r.x0 - 0.5 && x < r.x1 + 0.5 && z > r.z0 - 0.5 && z < r.z1 + 0.5))) return;
         const o = createPathStrip(p.points, { width: p.width, type: p.type, seed: ai * 10 + i });
         o.position.y = PATH_Y;
         flatRoots.push(o);
@@ -351,10 +367,12 @@ export class DressingView {
         flats.push(...stripRects(s.points, s.width + 0.4));
       });
       a.walls.forEach((w, i) => {
-        const o = w.kind === 'fence'
-          // Tight corners (radius 0.3 m: < 0.15 m off the solid's polyline), so drawn = solid.
+        // Tight corners (radius 0.3 m: < 0.15 m off the solid's polyline), so drawn = solid.
+        const make = () => w.kind === 'fence'
           ? createFencePath(w.points, { seed: ai * 10 + i, gaps: w.gaps, radius: 0.3 })
-          : createWallPath(w.points, { seed: ai * 10 + i, gaps: w.gaps, radius: 0.3 });
+          : createWallPath(w.points, { seed: ai * 10 + i, gaps: w.gaps, radius: 0.3, ...wallSides(w.points, data.camp.hearth) });
+        const o = make();
+        this.wallDraws.push({ kind: w.kind === 'fence' ? 'fence' : 'palisade', make });
         solidRoots.push(o);
       });
       for (const l of a.landmarks) {

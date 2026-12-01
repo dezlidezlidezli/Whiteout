@@ -83,6 +83,10 @@ function assert(cond, msg) {
   // ---- every wall the sim collides with is actually drawn (no invisible walls)
   const cover = await fk(() => __fk.view.debugWallCoverage());
   assert(cover.total > 10 && cover.missing.length === 0, 'every wall solid has visible wall geometry (' + cover.total + ' samples, missing ' + JSON.stringify(cover.missing.slice(0, 8)) + ')');
+  // ---- drawn walls = solid walls, both ways (every 0.25 m of every wall solid is drawn; every drawn wall piece is solid)
+  const fid = await fk(() => __fk.view.debugWallFidelity());
+  assert(fid.solidSamples > 100 && fid.undrawn.length === 0, 'every 0.25 m of every wall solid is drawn (' + fid.solidSamples + ' samples, undrawn ' + JSON.stringify(fid.undrawn.slice(0, 8)) + ')');
+  assert(fid.drawnSamples > 100 && fid.unsolid.length === 0, 'every drawn wall piece stands on a solid (' + fid.drawnSamples + ' samples, unsolid ' + JSON.stringify(fid.unsolid.slice(0, 8)) + ')');
 
   // ---- joystick under real touch events
   let a = await pos();
