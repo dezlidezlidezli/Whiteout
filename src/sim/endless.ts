@@ -21,19 +21,23 @@ export function fillOrders(sim: Sim): void {
     const o = drawOrder(sim);
     if (!o) break;
     s.orders.push(o);
-    sim.emit({ type: 'orderPosted', order: o.id, item: o.item, n: o.n, reward: o.reward, slot: s.orders.length - 1 });
+    sim.emit({ type: 'orderPosted', order: o.id, item: o.item, n: o.n, reward: o.reward, slot: s.orders.length - 1, kind: o.kind ?? 'goods' });
   }
 }
 
 function drawOrder(sim: Sim): OrderState | null {
   const s = sim.state;
   const e = sim.data.endless;
-  // Lantern Festival: light the festival lamps around the camp with a carried flame (one at a time).
-  if (!s.orders.some((o) => o.festival) && sim.data.mech.festivalLamps.length && sim.rand() < 0.25) {
+  // Lantern Festival: a rare little journey (at most one per season, never straight after another) lighting
+  // the lamps spread round the camp and yards with a flame that burns down and needs relighting.
+  const festivalOk = sim.data.mech.festivalLamps.length > 0 && !s.orders.some((o) => o.festival) &&
+    (s.festivalSeason ?? 0) < s.season && !s.lastWasFestival;
+  if (festivalOk && sim.rand() < 0.3) {
     s.flame.lamps = {};
+    s.festivalSeason = s.season;
     const lv = s.season - 1;
     const lamps = sim.data.mech.festivalLamps.length;
-    return { id: s.nextOrderId++, item: 'fish', n: lamps, got: 0, reward: Math.round(sim.data.mech.festivalReward * (1 + e.seasonValue * lv)), festival: true };
+    return { id: s.nextOrderId++, kind: 'festival', item: 'lanterns', n: lamps, got: 0, reward: Math.round(sim.data.mech.festivalReward * (1 + e.seasonValue * lv)), festival: true };
   }
   const open = new Set(s.orders.map((o) => o.item));
   const pool = e.orders.filter((k) => !open.has(k.item));
@@ -53,7 +57,7 @@ function drawOrder(sim: Sim): OrderState | null {
   const jitter = 0.85 + sim.rand() * 0.3;
   const n = Math.max(1, Math.round(Math.min(kind.n * e.qtyCapMul, kind.n * (1 + e.seasonQty * lv) * jitter)));
   const reward = Math.round(n * kind.value * (1 + e.seasonValue * lv));
-  return { id: s.nextOrderId++, item: kind.item, n, got: 0, reward };
+  return { id: s.nextOrderId++, kind: 'goods', item: kind.item, n, got: 0, reward };
 }
 
 /** How many of `item` the open orders still want. */
@@ -94,10 +98,11 @@ function completeOrder(sim: Sim, i: number): void {
   const s = sim.state;
   const o = s.orders[i];
   s.orders.splice(i, 1);
+  s.lastWasFestival = !!o.festival;
   sim.addStat('ordersDone', 1);
   const board = sim.stationDefs.get(sim.data.endless.board)!;
   sim.addEmbers({ x: board.x - 1.5, z: board.z }, o.reward, 'embers_board');
-  sim.emit({ type: 'orderComplete', order: o.id, item: o.item, reward: o.reward });
+  sim.emit({ type: 'orderComplete', order: o.id, item: o.item, reward: o.reward, kind: o.kind ?? (o.festival ? 'festival' : 'goods') });
   const lv = 1 + Math.floor((s.stats.ordersDone ?? 0) / sim.data.endless.ordersPerSeason);
   if (lv > s.season) {
     s.season = lv;

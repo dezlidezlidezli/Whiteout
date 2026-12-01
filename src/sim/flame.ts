@@ -25,6 +25,8 @@ export function createFlame(): FlameState {
 }
 
 const TAKE_T = 0.6;
+/** Outside Beacon Peak the flame lasts this many times longer in the cold. */
+export const LOWLAND_FACTOR = 6;
 const SOURCE_R = 2.2;
 const LIGHT_R = 1.6;
 
@@ -60,27 +62,36 @@ export function updateFlame(sim: Sim, dt: number): void {
   const m = sim.data.mech;
   const still = Math.hypot(p.vx, p.vz) < 0.4;
   const atSource = flameSources(sim).some((s) => Math.hypot(s.x - p.x, s.z - p.z) <= SOURCE_R);
-  st.stillT = still && atSource ? st.stillT + dt : 0;
+  // Taking it up or setting it down needs a fresh pause: after either, step away before the next (no flicker).
+  if (!still || !atSource) st.stillT = 0;
+  else if (st.stillT >= 0) st.stillT += dt;
   if (!st.held) {
     if (st.stillT >= TAKE_T && p.stack.length === 0 && wantsFlame(sim)) {
       st.held = true;
       st.level = 1;
-      st.stillT = -2; // don't set it straight back down
+      st.stillT = -1; // latched until the player moves
       sim.emit({ type: 'flameTaken' });
     }
     return;
   }
-  // Set it back down at a source (only once there is nothing left to light).
-  if (st.stillT >= TAKE_T) {
+  // Standing at a source tops the flame up. It is set down only at the Hearth, or anywhere once there is
+  // nothing left to light.
+  const atHearth = Math.hypot(sim.data.camp.hearth.x - p.x, sim.data.camp.hearth.z - p.z) <= SOURCE_R + 1.2;
+  if (st.stillT >= TAKE_T * 2 && (atHearth || !wantsFlame(sim))) {
     st.held = false;
-    st.stillT = 0;
+    st.stillT = -1;
     sim.emit({ type: 'flameDown' });
     return;
   }
+  // The flame burns down in the cold (faster in the wind); a festival lantern burns down anywhere.
+  const festival = sim.state.orders.some((o) => o.festival);
   if (atSource) st.level = 1;
-  else if (!isWarm(sim, p.x, p.z)) {
+  else if (!isWarm(sim, p.x, p.z) || festival) {
     const wind = m.windGaps.some((r) => p.x >= r.x0 && p.x <= r.x1 && p.z >= r.z0 && p.z <= r.z1);
-    st.level -= (dt / m.flameLife) * (wind ? m.windFactor : 1);
+    // The mountain's cold bites (flameLife); the valley's milder cold burns it LOWLAND_FACTOR x slower.
+    const peak = sim.data.areas.find((a) => a.id === 'beaconPeak')?.rects.some((r) => p.x >= r.x0 && p.x <= r.x1 && p.z >= r.z0 && p.z <= r.z1);
+    const life = festival ? m.festivalLife : peak || wind ? m.flameLife : m.flameLife * LOWLAND_FACTOR;
+    st.level -= (dt / life) * (wind ? m.windFactor : 1);
   }
   if (st.level <= 0) {
     st.level = 0;

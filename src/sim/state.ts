@@ -114,11 +114,14 @@ export interface FinaleState {
 /** An open caravan order on the Open Season notice board. */
 export interface OrderState {
   id: number;
-  item: ItemKind;
+  /** 'goods': deliver `n` of `item` at the notice board. 'festival': light the `n` festival lamps round the
+   * camp and yards with a carried flame (item is 'lanterns', not a real item). */
+  kind?: 'goods' | 'festival';
+  item: ItemKind | 'lanterns';
   n: number;
   got: number;
   reward: number;
-  /** Lantern Festival order: light `n` festival lamps with a carried flame (item unused). */
+  /** Same as kind === 'festival' (kept for older saves and views). */
   festival?: boolean;
 }
 
@@ -167,6 +170,9 @@ export interface SimState {
   stats: Record<string, number>;
   mods: Record<ModKey, number>;
   guideMemo: ItemKind | null;
+  /** Lantern Festival pacing: the season of the last festival posted, and whether the last order finished was one. */
+  festivalSeason?: number;
+  lastWasFestival?: boolean;
   /** Capacity never reads below this (set when a loaded save housed more villagers than its homes). */
   popFloor?: number;
   /** Turned-away villagers since the last homesFull event (housing.ts). */
