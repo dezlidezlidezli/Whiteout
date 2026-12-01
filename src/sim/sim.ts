@@ -774,14 +774,7 @@ export class Sim {
         if (needed.has(kind)) continue;
       }
       const i = p.stack.lastIndexOf(kind);
-      if (i < 0) {
-        // Done handing back: the station is free to pick from again (and won't take back what we pick).
-        if (p.returning === d.id) {
-          p.returning = null;
-          p.pickedFrom = d.id;
-        }
-        continue;
-      }
+      if (i < 0) continue;
       p.stack.splice(i, 1);
       const rs = this.state.stations[d.id];
       if (rs.kind === 'pile') rs.count++;
@@ -819,9 +812,10 @@ export class Sim {
     const p = this.state.player;
     if (p.stack.length >= p.capacity || this.state.flame.held) return false; // both hands hold the flame
     for (const d of this.stationsInReach()) {
-      if (d.id === p.returning) continue;
       const it = this.takeable(d.id);
       if (!it) continue;
+      // Just handed back here: don't scoop it straight up again, unless a quest or open pad needs it.
+      if (d.id === p.returning && !this.neededItems().has(it)) continue;
       // Walking past a station only tops up the item already on top; pause to start a new kind.
       const top = p.stack[p.stack.length - 1];
       const moving = Math.hypot(p.vx, p.vz) > 1.6 && Math.hypot(this.moveX, this.moveZ) > 0.3;

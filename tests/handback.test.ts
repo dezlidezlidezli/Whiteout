@@ -36,7 +36,7 @@ describe('hand-back never strands the player', () => {
     expect(stations.filter((d) => d.type === 'processor').length).toBeGreaterThanOrEqual(6);
   });
   for (const d of stations) {
-    it(`${d.id}: a full pack of its own goods is never swallowed; after a hand-back it gives again`, () => {
+    it(`${d.id}: a full pack of its own goods or of needed goods is never swallowed; a hand-back never locks needed goods`, () => {
       const sim = late();
       const kind = outputOf(d)!;
       const p = sim.state.player;
@@ -56,21 +56,16 @@ describe('hand-back never strands the player', () => {
         sim.advance(3);
         expect(p.stack.filter((x) => x === kind).length, 'quest goods kept').toBeGreaterThanOrEqual(p.capacity - 5);
       }
-      // 3. Junk on top of a few of its goods (not needed): handed back, then the station gives again at once.
-      sim.state.quest.index = D.quests.findIndex((q) => q.id === 'q_dawn');
-      const st = sim.state.stations[d.id] as { output?: number; count?: number };
-      if (st.output !== undefined) st.output = 30;
-      else st.count = 30;
-      const other: ItemKind = kind === 'stew' ? 'ore' : 'stew';
-      p.stack = [...Array(p.capacity - 3).fill(other), ...Array(3).fill(kind)];
-      standAt(sim, d);
-      let lockedFor = 0;
-      for (let i = 0; i < 60 * 6; i++) {
-        sim.step();
-        if (p.returning === d.id) lockedFor++;
+      // 3. After any hand-back here, goods a quest needs can be picked straight away (no lock-out).
+      if (qi >= 0) {
+        const st = sim.state.stations[d.id] as { output?: number; count?: number };
+        if (st.output !== undefined) st.output = 30;
+        else st.count = 30;
+        p.returning = d.id;
+        p.stack = [];
+        sim.advance(2);
+        expect(p.stack.filter((x) => x === kind).length, 'picked when needed').toBeGreaterThan(0);
       }
-      expect(lockedFor, 'hand-back finishes quickly').toBeLessThan(60 * 2);
-      expect(p.returning).toBeNull();
     });
   }
 

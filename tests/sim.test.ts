@@ -147,14 +147,23 @@ describe('carry stack + Pile + Processor', () => {
     stand(sim, 0.3);
     expect((sim.state.stations.op as ProcState).progress).toBeGreaterThan(0);
   });
-  it('pausing hands a full pack of fish back to the crate', () => {
+  it('pausing at the crate with a full pack of fish keeps it (a pack of its own goods is never taken back)', () => {
     const sim = fresh();
     const crate = sim.stationDefs.get('crateA')!;
     (sim.state.stations.crateA as PileState).count = 2;
     sim.state.player.stack = Array(6).fill('fish');
     tp(sim, crate.x + 1.2, crate.z);
     stand(sim, 2);
-    expect(sim.state.player.stack.length).toBeLessThan(6);
+    expect(sim.state.player.stack.length).toBe(6);
+  });
+  it('pausing at the crate hands back fish to make room for something else', () => {
+    const sim = fresh();
+    const crate = sim.stationDefs.get('crateA')!;
+    sim.state.quest.index = sim.data.quests.findIndex((q) => q.id === 'q_hearth2');
+    sim.state.player.stack = ['log', ...Array(sim.state.player.capacity - 1).fill('fish')];
+    tp(sim, crate.x + 1.2, crate.z);
+    stand(sim, 6);
+    expect(sim.state.player.stack).toEqual(['log']);
   });
 });
 
@@ -433,13 +442,14 @@ describe('no soft-locks', () => {
     expect((sim.state.stations.kettleA as ProcState).inputs.fish).toBeGreaterThan(10);
   });
 
-  it('a full pack of fish can always be handed back to a full crate', () => {
+  it('a full pack of fish always has somewhere to go: the bin takes it', () => {
     const sim = deadlock();
-    const c = sim.stationDefs.get('crateA')!;
-    tp(sim, c.x + 1.2, c.z);
-    stand(sim, 2);
+    // (The kettle case is covered above.) The bin always takes a full pack.
+    const b = sim.stationDefs.get('shelfYard')!;
+    sim.state.player.stack = Array(sim.state.player.capacity).fill('fish');
+    tp(sim, b.x - 1.0, b.z);
+    stand(sim, 6);
     expect(sim.state.player.stack.length).toBe(0);
-    expect((sim.state.stations.crateA as PileState).count).toBeGreaterThan(14);
   });
 
   it('the guide arrow points somewhere the fish can actually go', () => {
