@@ -476,10 +476,10 @@ function operate(sim: Sim, def: HelperDef, h: HelperState, dt: number): void {
   // 1. Carrying: inputs go into the station, output to where it is served.
   if (h.stack.length && h.phase !== 'load') {
     const it = h.stack[h.stack.length - 1];
-    let target: string | null = it === r.output ? bestDest(sim, def, [it]) : sim.room(sid, it, true) > 0 ? sid : null;
-    if (!target && it !== r.output) target = sid; // never stuck holding inputs: the station always takes them back
+    // Automation never overfills: inputs go in only while the station has room for them (its soft cap).
+    const target: string | null = it === r.output ? bestDest(sim, def, [it]) : sim.room(sid, it, true) > 0 ? sid : null;
     if (!target) {
-      // Nowhere to serve right now: wait at the station, working, with the load.
+      // Nowhere to put it right now: wait at the station, working, with the load.
       if (walk(sim, def, h, sp.x, sp.z, sp.reach - 0.3, dt)) h.phase = 'work';
       h.action = h.phase === 'work' ? 'cook' : 'none';
       return;

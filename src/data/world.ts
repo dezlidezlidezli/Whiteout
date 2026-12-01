@@ -260,9 +260,8 @@ export const DECOR: DecorDef[] = [
   { id: 'lantern3', area: 'kettleYard', model: 'lantern', x: -6.2, z: 15.9 },
   { id: 'bench1', area: 'camp', model: 'bench', x: -2.6, z: 2.3, rot: 2.3 },
   { id: 'bench2', area: 'camp', model: 'bench', x: 2.6, z: 2.3, rot: -2.3 },
-  { id: 'barrel1', area: 'kettleYard', model: 'barrel', x: -5.0, z: 6.2, solid: { r: 0.4 } },
   { id: 'snowman1', area: 'camp', model: 'snowman', x: -12.8, z: 10.0, solid: { r: 0.45 } },
-  { id: 'sled1', area: 'pinewood', model: 'sled', x: -12.0, z: -9.4, rot: 0.6, solid: { r: 0.6 } },
+  { id: 'sled1', area: 'pinewood', model: 'sled', x: -12.6, z: -9.2, rot: 0.6, solid: { r: 0.6 } },
   { id: 'sign_lake', area: 'frozenLake', model: 'signpost', x: 9.4, z: 4.0, rot: -0.4 },
   { id: 'sign_ridge', area: 'ironridge', model: 'signpost', x: -4.0, z: -9.6, rot: 0.2 },
 ];

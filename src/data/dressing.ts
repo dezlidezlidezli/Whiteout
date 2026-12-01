@@ -84,7 +84,9 @@ export const DRESSING: AreaDressing[] = [
     clutterZones: [
       { theme: 'kitchen', ...box(5.7, 6.5, 7.6, 9.4), density: 0.8 },
     ],
-    landmarks: [{ prop: 'woodenArch', x: 0, z: 7.5, yaw: 0 }],
+    // The Kettle Yard opens its whole north side (13.6 m) to the camp: a centred arch over the plank walk,
+    // and lamp posts at the two wall ends mark the opening.
+    landmarks: [{ prop: 'woodenArch', x: 0, z: 7.4, yaw: 0 }, { prop: 'lampPost', x: -6.8, z: 6.6 }, { prop: 'lampPost', x: 6.8, z: 6.6 }],
   },
   {
     area: 'pinewood',
@@ -102,7 +104,7 @@ export const DRESSING: AreaDressing[] = [
     streams: [],
     clutterZones: [
     ],
-    landmarks: [{ prop: 'woodenArch', x: -9.3, z: 0, yaw: Math.PI / 2 }, { prop: 'firewoodRack', x: -9.6, z: -8.4, yaw: Math.PI / 2 }, { prop: 'watchTower', x: -21.0, z: 9.8 }],
+    landmarks: [{ prop: 'woodenArch', x: -7.8, z: 0, yaw: Math.PI / 2 }, { prop: 'firewoodRack', x: -9.6, z: -8.4, yaw: Math.PI / 2 }, { prop: 'watchTower', x: -21.0, z: 9.8 }],
   },
   {
     area: 'frozenLake',
@@ -130,7 +132,7 @@ export const DRESSING: AreaDressing[] = [
     edges: [{ kind: 'iceShelf', solid: true, points: [[10.0, -16.6], [27.6, -16.6]] }],
     // Shore only (never on the rink): nets and barrels in the west strip and the east shore.
     clutterZones: [{ theme: 'fishing', ...box(8.0, 9.2, -16.0, -14.4) }, { theme: 'fishing', ...box(33.8, 34.8, -7.6, -6.6) }],
-    landmarks: [{ prop: 'dryingRack', x: 34.0, z: -1.8, yaw: Math.PI / 2 }, { prop: 'woodenArch', x: 9.0, z: 0, yaw: Math.PI / 2 },
+    landmarks: [{ prop: 'dryingRack', x: 34.0, z: -1.8, yaw: Math.PI / 2 }, { prop: 'woodenArch', x: 7.4, z: 0, yaw: Math.PI / 2 },
       // The market lot stands ready (its pads appear at dawn): a closed stall marks it from the start.
       { prop: 'marketStall', x: 31.0, z: -7.6, yaw: 0 }],
   },
@@ -147,7 +149,7 @@ export const DRESSING: AreaDressing[] = [
       { kind: 'palisade', points: [[9.0, -7.4], [9.0, -34.2], [8.3, -34.2]], gaps: [{ at: 9.6, width: 2.3 }, { at: 14.6, width: 2.3 }] },
       { kind: 'palisade', points: [[-8.3, -34.2], [-16.6, -34.2], [-16.6, -7.4]] },
     ],
-    paths: [{ type: 'trampled', width: 2.0, points: [[-2.2, -4.2], [-2.2, -8.0]] }],
+    paths: [{ type: 'trampled', width: 2.0, points: [[0, -4.2], [0, -7.8]] }],
     streams: [],
     clutterZones: [
       { theme: 'mining', ...box(-10, -8.6, -34, -32.6) },
@@ -155,7 +157,7 @@ export const DRESSING: AreaDressing[] = [
       { theme: 'kitchen', ...box(6.6, 8.8, -34, -30.0) },
     ],
     landmarks: [{ prop: 'toolRack', x: -9.6, z: -23.2, yaw: Math.PI / 2 }, { prop: 'bellows', x: -1.0, z: -10.4 },
-      { prop: 'woodenArch', x: -2.2, z: -9.0 }],
+      { prop: 'woodenArch', x: 0, z: -7.4, yaw: 0 }],
   },
   {
     area: 'beaconPeak',

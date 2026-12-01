@@ -31,7 +31,6 @@ export const STEP = 1 / 60;
 export const BIN_DELAY = 0.8;
 const MAX_EVENTS = 4000;
 /** Room reported for player drops: effectively unlimited, so a drop is never refused. */
-const PLAYER_ROOM = 9999;
 /** Processor output buffers hold at least this much before the processor pauses. */
 const MIN_OUTPUT_CAP = 60;
 const PLAYER: Actor = { kind: 'player' };
@@ -506,6 +505,11 @@ export class Sim {
   }
 
   /** How many more of item the station accepts. `byHelper` lets helpers/links fill accepting piles. */
+  /** How far past a station's cap the player's own drops may go: one full pack. */
+  private playerSlack(): number {
+    return this.state.player.capacity;
+  }
+
   room(id: string, item: ItemKind, byHelper = false): number {
     const d = this.stationDefs.get(id);
     if (!d) return 0;
@@ -514,18 +518,17 @@ export class Sim {
       case 'processor': {
         const need = this.data.recipes[d.recipe].inputs[item];
         if (!need) return 0;
-        // The player is never refused (no soft-locks); caps are soft targets for helpers/links.
-        if (!byHelper) return PLAYER_ROOM;
-        return Math.max(0, d.inputCap - ((st as ProcState).inputs[item] ?? 0));
+        // Caps are hard for helpers and belts; the player may overfill by up to one full pack (so a full
+        // pack is never refused at a station that is merely at its cap), never more.
+        const have = (st as ProcState).inputs[item] ?? 0;
+        return Math.max(0, d.inputCap + (byHelper ? 0 : this.playerSlack()) - have);
       }
       case 'counter':
-        if (d.item === item && !byHelper) return PLAYER_ROOM;
-        return d.item === item ? Math.max(0, d.cap - (st as CounterState).stock) : 0;
+        return d.item === item ? Math.max(0, d.cap + (byHelper ? 0 : this.playerSlack()) - (st as CounterState).stock) : 0;
       case 'deposit':
         // The Open Season notice board only takes what open orders still want.
         if (d.role === 'orders') return byHelper ? 0 : orderRoom(this, item);
-        if (d.accepts.includes(item) && !byHelper) return PLAYER_ROOM;
-        return d.accepts.includes(item) ? Math.max(0, d.cap - (st as DepositState).count) : 0;
+        return d.accepts.includes(item) ? Math.max(0, d.cap + (byHelper ? 0 : this.playerSlack()) - (st as DepositState).count) : 0;
       case 'pile':
         return byHelper && d.accepts && d.item === item ? Math.max(0, d.cap - (st as PileState).count) : 0;
       default:
