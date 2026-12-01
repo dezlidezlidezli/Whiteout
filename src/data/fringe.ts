@@ -338,7 +338,7 @@ export function growFringe(d: GameData, v: Valley, wallBoxes: { x: number; z: nu
   };
   let n = 0;
   const put = (model: string, x: number, z: number, cluster: number, extra: Partial<DecorDef> = {}) => {
-    const sr = solidR(model);
+    const sr = solidR(model) * (extra.scale ?? 1);
     if (!free(x, z, sr, cluster)) return false;
     placed.push({ x, z, r: sr, cluster });
     decor.push({ id: `fringe${n++}`, area: 'camp', model, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, rot: r() * 6.28, seed: n, ...extra });

@@ -228,7 +228,11 @@ export class Sim {
     const oz = p.z;
     fix(p);
     if (p.x !== ox || p.z !== oz) p.vx = p.vz = 0;
-    for (const id in this.state.helpers) fix(this.state.helpers[id]);
+    // Couriers run their fixed trails (no collision); everyone else walks among the solids.
+    for (const id in this.state.helpers) {
+      const def = this.data.helpers.find((h) => h.id === id);
+      if (def && def.role !== 'courier') fix(this.state.helpers[id]);
+    }
   }
 
   // ------------------------------------------------------------------ queries
