@@ -275,6 +275,69 @@ describe('carry the flame', () => {
     expect(sim.state.flame.beaconLit).toBe(true);
     expect(sim.state.finale.phase).toBe('lighting');
   });
+
+  it('tension: a trail leg uses about half the flame, the windy short-cut arrives with a sliver, no flicker', () => {
+    const sim = fresh();
+    unlockTo(sim, 'pad_hearth5');
+    const trail = M.braziers.filter((b) => b.kind === 'trail').sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    // Walk each leg straight from one lit brazier to the next (the shortest honest route around the rocks
+    // is longer still, so this is the least the flame burns).
+    const used: number[] = [];
+    for (let k = 1; k < trail.length; k++) {
+      for (let j = 0; j < k; j++) sim.state.flame.lit[trail[j].id] = true;
+      const a = trail[k - 1];
+      const b = trail[k];
+      sim.state.flame.held = true;
+      sim.state.flame.level = 1;
+      const p = sim.state.player;
+      p.x = p.px = a.x;
+      p.z = p.pz = a.z;
+      const steps = Math.ceil((Math.hypot(b.x - a.x, b.z - a.z) - 1.4) / (GAME_DATA.balance.playerSpeed / 60));
+      let low = 1;
+      for (let i = 0; i < steps; i++) {
+        p.x += ((b.x - a.x) / Math.hypot(b.x - a.x, b.z - a.z)) * (GAME_DATA.balance.playerSpeed / 60);
+        p.z += ((b.z - a.z) / Math.hypot(b.x - a.x, b.z - a.z)) * (GAME_DATA.balance.playerSpeed / 60);
+        p.vx = 1;
+        sim.step();
+        if (!sim.state.flame.held) break;
+        low = Math.min(low, sim.state.flame.level);
+      }
+      used.push(sim.state.flame.held ? 1 - low : 1);
+    }
+    used.sort((x, y) => x - y);
+    const median = used[Math.floor(used.length / 2)];
+    expect(median, `per-leg use ${used.map((u) => u.toFixed(2)).join(' ')}`).toBeGreaterThan(0.25);
+    expect(median).toBeLessThan(0.75);
+    // A wind gap burns windFactor x faster: crossing one (3 m) costs as much as a long cold leg.
+    const g = M.windGaps[0];
+    sim.state.flame.held = true;
+    sim.state.flame.level = 1;
+    const p = sim.state.player;
+    p.x = p.px = (g.x0 + g.x1) / 2;
+    p.z = p.pz = g.z1 + 0.1;
+    let gapLow = 1;
+    for (let i = 0; i < 60 && p.z > g.z0; i++) {
+      p.z -= GAME_DATA.balance.playerSpeed / 60;
+      p.vx = 1;
+      sim.step();
+      gapLow = Math.min(gapLow, sim.state.flame.level);
+    }
+    const afterGap = 1 - gapLow;
+    expect(afterGap).toBeGreaterThan(0.2);
+    // Standing at a lit brazier with the flame just tops it up: no set-down / pick-up flicker.
+    const b = trail[2];
+    p.x = p.px = b.x + 1.0;
+    p.z = p.pz = b.z;
+    sim.state.flame.level = 0.4;
+    sim.drainEvents();
+    sim.setMove(0, 0);
+    p.vx = p.vz = 0;
+    sim.advance(5);
+    const ev = sim.drainEvents().map((e) => e.type);
+    expect(ev.filter((t) => t === 'flameDown' || t === 'flameTaken')).toEqual([]);
+    expect(sim.state.flame.held).toBe(true);
+    expect(sim.state.flame.level).toBe(1);
+  });
 });
 
 describe('housing', () => {

@@ -185,6 +185,52 @@ describe('Open Season', () => {
     sim.drainEvents();
     return sim;
   };
+  it('the Lantern Festival is a proper, rare order: no fake item, at most one a season, never back to back, fair pay', () => {
+    const sim = afterFinale();
+    const seen: { kind: string; season: number; reward: number; goodsMax: number }[] = [];
+    for (let k = 0; k < 60; k++) {
+      const s = sim.state;
+      for (const o of s.orders) {
+        expect(o.festival ? o.item === 'lanterns' && o.kind === 'festival' : o.item !== 'lanterns').toBe(true);
+      }
+      expect(s.orders.filter((o) => o.festival).length).toBeLessThanOrEqual(1);
+      const o = s.orders[0];
+      const goodsMax = Math.max(0, ...s.orders.filter((x) => !x.festival).map((x) => x.reward));
+      seen.push({ kind: o.festival ? 'festival' : 'goods', season: s.season, reward: o.reward, goodsMax });
+      // Complete it outright (the test is about what gets posted, not about walking).
+      if (o.festival) {
+        for (const l of GAME_DATA.mech.festivalLamps) {
+          const p = s.player;
+          s.flame.held = true;
+          s.flame.level = 1;
+          p.x = p.px = l.x;
+          p.z = p.pz = l.z + 0.6;
+          sim.step();
+        }
+      } else {
+        const board = sim.stationDefs.get(GAME_DATA.endless.board)!;
+        s.player.capacity = 80;
+        s.player.stack = Array(o.n - o.got).fill(o.item as ItemKind);
+        tp(sim, board.x - 1.2, board.z);
+        for (let i = 0; i < 4000 && s.orders.some((x) => x.id === o.id); i++) sim.step();
+      }
+      expect(s.orders.some((x) => x.id === o.id), `order ${o.id} completed`).toBe(false);
+    }
+    const fests = seen.filter((x) => x.kind === 'festival');
+    expect(fests.length).toBeGreaterThan(0);
+    const perSeason = new Map<number, number>();
+    for (const f of fests) perSeason.set(f.season, (perSeason.get(f.season) ?? 0) + 1);
+    for (const [season, n] of perSeason) expect(n, `season ${season}`).toBeLessThanOrEqual(1);
+    for (let i = 1; i < seen.length; i++) expect(seen[i].kind === 'festival' && seen[i - 1].kind === 'festival').toBe(false);
+    // Paid in line with the effort (a walk round six lamps in every yard): about two big orders, not five.
+    for (const f of fests) expect(f.reward).toBeLessThanOrEqual(Math.max(400, f.goodsMax) * 2.5);
+    // The lamps really are spread round the camp and the yards.
+    const xs = GAME_DATA.mech.festivalLamps.map((l) => l.x);
+    const zs = GAME_DATA.mech.festivalLamps.map((l) => l.z);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(40);
+    expect(Math.max(...zs) - Math.min(...zs)).toBeGreaterThan(30);
+  });
+
   it('a filled order pays out and is replaced at once (no waits); seasons scale gently', () => {
     const sim = afterFinale();
     const board = sim.stationDefs.get(GAME_DATA.endless.board)!;

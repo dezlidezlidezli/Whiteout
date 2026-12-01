@@ -80,9 +80,11 @@ export interface MechDef {
   skateLane: Vec2[];
   cranks: CrankDef[];
   braziers: FlameBrazierDef[];
-  /** Seconds a full flame lasts walking outside warmth; wind gaps burn it windFactor× faster. */
+  /** Seconds a full flame lasts outside warmth (a trail leg uses about half); wind gaps burn it windFactor×
+   * faster; a festival lantern lasts festivalLife s anywhere. */
   flameLife: number;
   windFactor: number;
+  festivalLife: number;
   windGaps: Rect[];
   brazierWarm: number;
   beacon: { x: number; z: number; reach: number };
@@ -188,18 +190,19 @@ export const MECH: MechDef = {
     { id: 'trail6', area: 'beaconPeak', x: 5.0, z: -50.6, kind: 'trail', order: 6 },
     { id: 'trail7', area: 'beaconPeak', x: -3.6, z: -53.4, kind: 'trail', order: 7 },
   ],
-  flameLife: 20,
-  windFactor: 3,
+  flameLife: 4.0,
+  windFactor: 2.4,
+  festivalLife: 16,
   // Two risky short-cuts: the narrow gaps through the middle of the rock barriers.
   windGaps: [
     { x0: -1.6, x1: 1.6, z0: -36.4, z1: -33.6 },
     { x0: -1.6, x1: 1.6, z0: -46.4, z1: -43.6 },
   ],
-  brazierWarm: 3.0,
+  brazierWarm: 1.0,
   beacon: { x: 0, z: -57.0, reach: 3.4 },
-  // Beside the camp paths (never on tent ground).
-  festivalLamps: [[5.5, 1.6], [-5.5, -1.6], [9.0, -1.6], [-9.0, 1.6], [1.6, -8.0], [-1.6, 6.2]].map(([x, z], i) => ({ id: `festLamp${i}`, x, z })),
-  festivalReward: 900,
+  // World coordinates, spread round the camp and every yard (a real little journey, relighting on the way).
+  festivalLamps: [[5.5, 1.6], [-1.6, 13.0], [-24.2, -0.8], [22.8, -2.0], [-1.4, -25.2], [-9.0, 1.6]].map(([x, z], i) => ({ id: `festLamp${i}`, x, z })),
+  festivalReward: 620,
 };
 
 /** Rock barriers on the Beacon Peak trail (solid), leaving a side passage each and the windy middle gaps. */

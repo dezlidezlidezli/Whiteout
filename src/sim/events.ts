@@ -50,9 +50,9 @@ export type SimEvent =
   | { type: 'finale'; phase: FinalePhase }
   /** At dawn: the storm breaks for good. */
   | { type: 'longNightEnds'; thawed: number; reward: number }
-  | { type: 'orderPosted'; order: number; item: ItemKind; n: number; reward: number; slot: number }
+  | { type: 'orderPosted'; order: number; item: ItemKind | 'lanterns'; n: number; reward: number; slot: number; kind: 'goods' | 'festival' }
   | { type: 'orderProgress'; order: number; got: number; n: number }
-  | { type: 'orderComplete'; order: number; item: ItemKind; reward: number }
+  | { type: 'orderComplete'; order: number; item: ItemKind | 'lanterns'; reward: number; kind: 'goods' | 'festival' }
   | { type: 'seasonUp'; level: number }
   /** An item thrown away at a bin (after a 'drop' event to the bin station). */
   | { type: 'binned'; bin: string; item: ItemKind }
