@@ -33,8 +33,10 @@ export function applyPropSolids<T extends { model: string; scale?: number; solid
     return { ...d, solid: { r: Math.round(r * (d.scale ?? 1) * 100) / 100 } };
   });
 }
-/** Half-depth of a frost wall section. */
+/** Half-depth of a frost wall section (visual). */
 export const FROST_WALL_HALF = 1.7;
+/** Half-depth of a frost wall's collision block (the plug in a gateway). */
+export const FROST_SOLID_HALF = 0.8;
 /** Ground-hugging things that may overlap anything. */
 export const FLAT_DECOR = new Set(['snowDrift', 'rugMat', 'gripMat', 'windGap']);
 /** Natural scatter: may overlap each other (a dense forest is fine) but nothing built. */

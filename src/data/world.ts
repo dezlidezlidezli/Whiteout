@@ -9,7 +9,7 @@
 //
 // Screen "up" is -Z (the camera looks from +Z).
 
-import type { AreaDef, CampDef, DecorDef, HelperDef, LinkDef, PadDef, StationDef, Vec2, WallDef } from './types';
+import type { AreaDef, AreaId, CampDef, DecorDef, HelperDef, LinkDef, PadDef, StationDef, Vec2, WallDef } from './types';
 
 export const AREAS: AreaDef[] = [
   // A village-sized camp (authored in world space; the other areas are placed around it by layout.ts).
@@ -21,13 +21,24 @@ export const AREAS: AreaDef[] = [
   { id: 'beaconPeak', name: 'Beacon Peak', rects: [{ x0: -8, x1: 8, z0: -60, z1: -25 }], hearth: 5, focus: { x: 0, z: -40 } },
 ];
 
-export const WALLS: WallDef[] = [
-  // World space (frost walls enclose the camp on three sides; the Kettle Yard side is open from the start).
-  { id: 'wall_pinewood', area: 'pinewood', points: [{ x: -18.6, z: -17.6 }, { x: -18.6, z: 11.6 }] },
-  { id: 'wall_lake', area: 'frozenLake', points: [{ x: 18.6, z: -17.6 }, { x: 18.6, z: 11.6 }] },
-  { id: 'wall_ironridge', area: 'ironridge', points: [{ x: -18.6, z: -17.6 }, { x: 18.6, z: -17.6 }] },
-  { id: 'wall_beacon', area: 'beaconPeak', points: [{ x: -6.5, z: -46.5 }, { x: 6.5, z: -46.5 }] },
+/**
+ * Every yard's gateway (world space): the opening between two wall ends. A yard that is not open yet is
+ * sealed by its frost wall, a solid block of ice spanning exactly this opening (WALLS below).
+ */
+export const GATES: { area: AreaId; a: Vec2; b: Vec2 }[] = [
+  { area: 'kettleYard', a: { x: -6.8, z: 11.9 }, b: { x: 6.8, z: 11.9 } },
+  { area: 'pinewood', a: { x: -21.8, z: -3.2 }, b: { x: -21.8, z: 3.2 } },
+  { area: 'frozenLake', a: { x: 21.4, z: -3.2 }, b: { x: 21.4, z: 3.2 } },
+  { area: 'ironridge', a: { x: -3.2, z: -20.4 }, b: { x: 3.2, z: -20.4 } },
+  { area: 'beaconPeak', a: { x: -8.3, z: -47.2 }, b: { x: 8.3, z: -47.2 } },
 ];
+
+/** Frost walls (world space): one plug per closed yard's gateway; solid while the yard is closed. */
+export const WALLS: WallDef[] = GATES.filter((g) => g.area !== 'kettleYard').map((g) => ({
+  id: `wall_${g.area === 'frozenLake' ? 'lake' : g.area === 'beaconPeak' ? 'beacon' : g.area}`,
+  area: g.area,
+  points: [g.a, g.b],
+}));
 
 const YARD_COUNTER_Z = 15.7;
 const QUEUE_Z = 17.1;

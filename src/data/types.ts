@@ -53,7 +53,8 @@ export interface AreaDef {
 export interface WallDef {
   id: string;
   area: AreaId;
-  /** Polyline of the frost wall (visual). Collision comes from the area being closed. */
+  /** The frost wall plugging this area's gateway: a block of ice from points[0] to points[1], solid (and drawn)
+   * while the area is closed, FROST_SOLID_HALF deep either side of the line, overlapping the posts by 0.2 m. */
   points: Vec2[];
 }
 
@@ -396,6 +397,8 @@ export interface GameData {
   balance: Balance;
   areas: AreaDef[];
   walls: WallDef[];
+  /** Every yard's gateway (world): the opening between two wall ends (frost walls plug the closed ones). */
+  gates: { area: AreaId; a: Vec2; b: Vec2 }[];
   stations: StationDef[];
   decor: DecorDef[];
   pads: PadDef[];

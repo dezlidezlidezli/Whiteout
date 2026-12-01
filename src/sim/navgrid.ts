@@ -1,10 +1,11 @@
-// Grid navigation over the open walkable space, around every static solid (buildings, tents, props).
-// A distance field is flood-filled from the target once (cached until the target or the world changes),
-// then each query string-pulls along it to the farthest waypoint in clear line of sight.
-// Used by Sim.navFromPlayer (guidance arrow + autopilot); falls back to rect portals when it can't help.
+// Grid navigation over the whole valley, derived from the solid set ONLY (walls, fences, frost walls, solid
+// natural edges, buildings, tents, props): there are no walkable rects. A distance field is flood-filled
+// from the target once (cached until the target or the world changes), then each query string-pulls along
+// it to the farthest waypoint in clear line of sight. Used by Sim.navFromPlayer (arrow + autopilot), the
+// layout audit's reachability checks, and the save loader's rescue of stuck players.
 
 import type { Rect, Solid } from '../data/types';
-import { inRects, pushOut } from './collision';
+import { pushOut } from './collision';
 
 const CELL = 0.5;
 const SEED_R = 1.6;
@@ -18,66 +19,109 @@ export class NavGrid {
   private dist: Int32Array = new Int32Array(0);
   private distKey = -1;
   private queue: Int32Array = new Int32Array(0);
-  private rects: readonly Rect[];
   private radius: number;
 
-  constructor(rects: readonly Rect[], solids: readonly Solid[], radius: number) {
-    this.rects = rects;
+  constructor(bounds: Rect, solids: readonly Solid[], radius: number) {
     this.radius = radius;
-    if (rects.length === 0) return;
-    let x0 = Infinity;
-    let x1 = -Infinity;
-    let z0 = Infinity;
-    let z1 = -Infinity;
-    for (const rc of rects) {
-      x0 = Math.min(x0, rc.x0);
-      x1 = Math.max(x1, rc.x1);
-      z0 = Math.min(z0, rc.z0);
-      z1 = Math.max(z1, rc.z1);
-    }
+    const { x0, x1, z0, z1 } = bounds;
     this.x0 = x0;
     this.z0 = z0;
     this.nx = Math.ceil((x1 - x0) / CELL) + 1;
     this.nz = Math.ceil((z1 - z0) / CELL) + 1;
     const n = this.nx * this.nz;
-    this.free = new Uint8Array(n);
+    this.free = new Uint8Array(n).fill(1);
     this.dist = new Int32Array(n);
     this.queue = new Int32Array(n);
     const r = radius + 0.08;
-    // Only test solids near each cell (bucket them coarsely).
-    for (let j = 0; j < this.nz; j++) {
-      const z = z0 + j * CELL;
-      for (let i = 0; i < this.nx; i++) {
-        const x = x0 + i * CELL;
-        let inside = false;
-        for (const rc of rects) {
-          if (x >= rc.x0 + radius && x <= rc.x1 - radius && z >= rc.z0 + radius && z <= rc.z1 - radius) {
-            inside = true;
-            break;
-          }
-        }
-        if (!inside) continue;
-        let blocked = false;
-        for (const s of solids) {
+    // Rasterise each solid (expanded by the walker's radius) into the grid.
+    for (const s of solids) {
+      const ext = (s.kind === 'circle' ? s.r : Math.max(s.hw, s.hd)) + r;
+      const i0 = Math.max(0, Math.floor((s.x - ext - x0) / CELL));
+      const i1 = Math.min(this.nx - 1, Math.ceil((s.x + ext - x0) / CELL));
+      const j0 = Math.max(0, Math.floor((s.z - ext - z0) / CELL));
+      const j1 = Math.min(this.nz - 1, Math.ceil((s.z + ext - z0) / CELL));
+      for (let j = j0; j <= j1; j++) {
+        const z = z0 + j * CELL;
+        for (let i = i0; i <= i1; i++) {
+          const c = j * this.nx + i;
+          if (!this.free[c]) continue;
+          const x = x0 + i * CELL;
           if (s.kind === 'circle') {
             const dx = x - s.x;
             const dz = z - s.z;
-            if (dx * dx + dz * dz < (s.r + r) * (s.r + r)) {
-              blocked = true;
-              break;
-            }
+            if (dx * dx + dz * dz < (s.r + r) * (s.r + r)) this.free[c] = 0;
           } else if (Math.abs(x - s.x) < s.hw + r && Math.abs(z - s.z) < s.hd + r) {
             const q = { x, z };
             pushOut(q, r, [s]);
-            if (Math.abs(q.x - x) + Math.abs(q.z - z) > 1e-6) {
-              blocked = true;
-              break;
+            if (Math.abs(q.x - x) + Math.abs(q.z - z) > 1e-6) this.free[c] = 0;
+          }
+        }
+      }
+    }
+  }
+
+  /** Is (x, z) a free cell of the map? */
+  isFree(x: number, z: number): boolean {
+    const c = this.cellOf(x, z);
+    return c >= 0 && this.free[c] === 1;
+  }
+
+  /**
+   * Flood-fill from (x, z) over free cells: a reachability mask (1 = reachable). `escaped` is true when the
+   * fill touched the edge of the map (the world would leak to infinity there).
+   */
+  reach(x: number, z: number): { mask: Uint8Array; escaped: boolean; at: (x: number, z: number) => boolean; nearest: (x: number, z: number) => { x: number; z: number } | null } {
+    const { nx, nz, free } = this;
+    const mask = new Uint8Array(nx * nz);
+    const q = new Int32Array(nx * nz);
+    let head = 0;
+    let tail = 0;
+    let escaped = false;
+    const s0 = this.cellOf(x, z);
+    if (s0 >= 0 && free[s0]) {
+      mask[s0] = 1;
+      q[tail++] = s0;
+    }
+    while (head < tail) {
+      const c = q[head++];
+      const i = c % nx;
+      const j = (c - i) / nx;
+      if (i === 0 || j === 0 || i === nx - 1 || j === nz - 1) escaped = true;
+      const nb = [i > 0 ? c - 1 : -1, i < nx - 1 ? c + 1 : -1, j > 0 ? c - nx : -1, j < nz - 1 ? c + nx : -1];
+      for (const d of nb) {
+        if (d < 0 || mask[d] || !free[d]) continue;
+        mask[d] = 1;
+        q[tail++] = d;
+      }
+    }
+    const at = (px: number, pz: number) => {
+      const c = this.cellOf(px, pz);
+      return c >= 0 && mask[c] === 1;
+    };
+    const nearest = (px: number, pz: number) => {
+      const ci = Math.round((px - this.x0) / CELL);
+      const cj = Math.round((pz - this.z0) / CELL);
+      for (let k = 0; k < 80; k++) {
+        let best: { x: number; z: number } | null = null;
+        let bd = Infinity;
+        for (let j = cj - k; j <= cj + k; j++) {
+          for (let i = ci - k; i <= ci + k; i++) {
+            if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== k || i < 0 || j < 0 || i >= nx || j >= nz) continue;
+            if (!mask[j * nx + i]) continue;
+            const wx = this.x0 + i * CELL;
+            const wz = this.z0 + j * CELL;
+            const d = Math.hypot(wx - px, wz - pz);
+            if (d < bd) {
+              bd = d;
+              best = { x: wx, z: wz };
             }
           }
         }
-        if (!blocked) this.free[j * this.nx + i] = 1;
+        if (best) return best;
       }
-    }
+      return null;
+    };
+    return { mask, escaped, at, nearest };
   }
 
   private cellOf(x: number, z: number): number {
@@ -132,7 +176,7 @@ export class NavGrid {
       const x = ax + ((bx - ax) * s) / n;
       const z = az + ((bz - az) * s) / n;
       const c = this.cellOf(x, z);
-      if (c < 0 || !this.free[c] || !inRects(x, z, this.radius * 0.9, this.rects)) return false;
+      if (c < 0 || !this.free[c]) return false;
     }
     return true;
   }
