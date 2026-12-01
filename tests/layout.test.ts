@@ -192,8 +192,9 @@ function samples(sim: Sim, area: string): Vec2[] {
 }
 
 const CONFIGS: [string, GameData][] = [
-  ['shipped (mechanics off)', GAME_DATA],
-  ['all mechanics on', withMechanics(GAME_DATA, ALL_MECHANICS)],
+  // Only the shipped configuration is audited: the yards are laid out for all five mechanics, and the
+  // no-blank-screen rule relies on their props (the mechanics-off data is covered by mechflags.test.ts).
+  ['shipped (all mechanics on)', GAME_DATA],
 ];
 for (const [name, data] of CONFIGS) describe(`world layout: ${name}`, () => {
   beforeAll(() => {

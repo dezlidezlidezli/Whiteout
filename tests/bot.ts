@@ -4,7 +4,7 @@
 import { ALL_MECHANICS, GAME_DATA as SHIPPED_DATA, withMechanics, type GameData } from '../src/data';
 import { Autopilot, Sim, STEP } from '../src/sim';
 
-/** Every signature mechanic on (the shipped data has them off until the view draws them). */
+/** Every signature mechanic on (the same as the shipped data today; explicit so this run does not depend on the flags). */
 const GAME_DATA = withMechanics(SHIPPED_DATA, ALL_MECHANICS);
 
 export interface Milestone {

@@ -1,5 +1,5 @@
-// Per-mechanic switches: the shipped data has every signature mechanic off (the view does not draw them yet);
-// withMechanics() turns any of them on. Every configuration must be self-consistent and saves must move freely.
+// Per-mechanic switches: the shipped data has all five signature mechanics on (SHIPPED_MECHANICS);
+// withMechanics() turns any of them on or off. Every configuration must be self-consistent and saves must move freely.
 import { describe, expect, it } from 'vitest';
 import { ALL_MECHANICS, GAME_DATA, MECHANIC_IDS, NO_MECHANICS, withMechanics } from '../src/data';
 
@@ -29,7 +29,7 @@ function walk(sim: Sim, dx: number, dz: number, s: number): void {
 }
 
 describe('mechanic switches', () => {
-  it('ships with every mechanic off and nothing of them in the data the view iterates', () => {
+  it('with every mechanic off, leaves nothing of them in the data the view iterates', () => {
     expect(OFF.mechanics).toEqual({ plough: false, rescue: false, skate: false, crank: false, flame: false });
     const models = new Set(OFF.decor.map((d) => d.model));
     for (const m of ['capstan', 'mineLift', 'trailBrazier', 'windGap', 'gripMat', 'festivalLamp', 'foundBoard', 'monument', 'statue', 'iceSculpture']) {

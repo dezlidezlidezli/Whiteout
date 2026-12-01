@@ -7,7 +7,7 @@ import type { AreaDressing, XZ } from './dressing';
 import { FOOTPRINT, FROST_WALL_HALF, segDist } from './declutter';
 import type { AreaId, CounterDef, DecorDef, GameData, Rect, StationDef, Vec2 } from './types';
 
-/** Current world-layout revision (see GameData.layoutRev). 2 = compact yards, 3 = village camp. */
+/** Current world-layout revision (see GameData.layoutRev). Bump it whenever placement changes, so saves reseat the player. */
 export const LAYOUT_REV = 8;
 
 /** World offset of each area's authored coordinates. */

@@ -176,7 +176,7 @@ export const MECH: MechDef = {
     { id: 'capLift', area: 'ironridge', x: -13.0, z: -21.0, inner: 1.2, outer: 2.8, use: 'lift', target: 'shaftPile', unlockedBy: 'capLift' },
   ],
   braziers: [
-    // One optional brazier per earlier yard: lighting it makes that yard a little Cosier for good.
+    // One optional brazier per earlier yard: lighting it makes the whole valley a little Cosier for good (a small permanent price bonus).
     { id: 'brazierYard', area: 'kettleYard', x: 2.8, z: 6.0, kind: 'yard' },
     { id: 'brazierPine', area: 'pinewood', x: -10.2, z: 9.8, kind: 'yard' },
     { id: 'brazierLake', area: 'frozenLake', x: 27.8, z: 7.0, kind: 'yard' },

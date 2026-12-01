@@ -30,7 +30,6 @@ export const STEP = 1 / 60;
 /** Seconds of standing still at a bin before it starts taking the pack. */
 export const BIN_DELAY = 0.8;
 const MAX_EVENTS = 4000;
-/** Room reported for player drops: effectively unlimited, so a drop is never refused. */
 /** Processor output buffers hold at least this much before the processor pauses. */
 const MIN_OUTPUT_CAP = 60;
 const PLAYER: Actor = { kind: 'player' };

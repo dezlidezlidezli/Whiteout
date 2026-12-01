@@ -1,126 +1,199 @@
-# Frostkettle — signature mechanics (owner-approved additions)
+# Frostkettle — signature mechanics
 
-Five hands-on mechanics, one or two per area, layered on top of `docs/DESIGN.md`. They obey the
-same laws: one thumb, no buttons, everything by proximity and movement, no fail states, nothing is
-ever lost, no wait-timers. Each must be fun in itself for the thumb, not a chore with a new skin.
-Each is introduced by one short quest, has a clear automation/upgrade path so it never becomes a
-grind, and has a place in the endless mode.
+Five hands-on mechanics layered on top of `docs/DESIGN.md`. They follow the same laws: one thumb,
+no buttons, everything by proximity and movement, no fail states, nothing is ever lost, no
+wait-timers. Each is introduced by quests in the main chain, has an upgrade or automation path, and
+is covered by unit tests and the campaign bot.
 
-Shared vocabulary for sim, view, art and audio. Names in `code` are the intended identifiers.
+This document describes what ships. Numbers come from `MECH` in `src/data/mechanics.ts` (coordinates
+there are area-local; `placeAreas` in `src/data/layout.ts` moves them into the world) and from the
+sim modules `src/sim/plough.ts`, `rescue.ts`, `skate.ts`, `crank.ts` and `flame.ts`.
+
+## Switches
+
+`src/data/mechflags.ts` defines one flag per mechanic: `plough`, `rescue`, `skate`, `crank`,
+`flame`. All five are on in the shipped game (`SHIPPED_MECHANICS`, applied to `GAME_DATA` in
+`src/data/index.ts`). `withMechanics(data, flags)` derives a configuration from the full data with
+the listed mechanics on and the rest removed: their pads, quests, stations, decor, helpers and
+`MECH` arrays are stripped, pads that required a removed pad inherit its requirements, and a removed
+pad's `unlock` and `grant` effects are dropped. A switched-off mechanic's update never runs
+(`Sim.step`), so it is inert and invisible. Placement is identical in every configuration, so saves
+load in any of them (`anchorQuest` moves a save off a quest that does not exist there). With the
+flame off, the finished Beacon lights itself; with the plough off, the villagers buried under snow
+are removed.
+
+In development, `?mech=plough,skate` (or `?mech=all`) keeps only the listed mechanics on, and
+`window.__fk.cheat.mechanics(...)` switches them at runtime.
+
+Every mechanic's state lives under one key of `SimState` (`plough`, `rescue`, `skate`, `crank`,
+`flame`), is serialised with the save, and is filled in with defaults for older saves by
+`normalizeState` (save version 3 added them).
 
 ---
 
-## 1. Snow plough — Pinewood onward (`plough`)
+## 1. Snow plough — Pinewood and Frozen Lake (`plough`)
 
-**Fantasy.** Deep drifts choke the valley. Push a plough through them and carve the world open.
+Deep drifts fill two side lots. Push a plough through them to carve them open and find what is
+buried.
 
-- **Deep snow** covers defined zones (`deepSnow` zones: rectangles/polygons in data): the roads
-  between areas, and optional side lots in every area. Stored as a coarse grid of cells (0.5 m),
-  each cleared or not, persisted compactly (bitset per zone).
-- Without the plough the player wades at 45 % speed and helpers cannot path through deep snow.
-- A pad in Pinewood (planks + embers) grants the **plough**. From then on, entering deep snow
-  automatically deploys it: the player pushes at 80 % speed and permanently clears a swath about
-  1.6 m wide. Upgrades (ingots, later): wider blade (2.4 m), full speed.
-- **Finds.** Buried under the snow, revealed when their cell is cleared: ember caches, crates of
-  items, lost villagers (see §2), short-cut paths, and one landmark per area. Finds are placed in
-  data, deterministic.
-- **Completion.** Each zone shows a percentage; clearing 100 % pays a reward and turns the lot into
-  usable ground (decoration plots, extra queue space, a helper short-cut).
-- **Feel.** The joy of mowing: a clean edge, snow curling off the blade into banks at the sides,
-  a rising pitch while pushing continuously, a soft thump when something is uncovered.
-- Events: `ploughStart`, `ploughStop`, `snowCleared {zone, cells}`, `findRevealed {kind}`,
-  `zoneCleared {zone}`.
+- **Deep-snow zones** (`MECH.deepSnow`): `dsPine` in Pinewood (12 × 40 cells, reward 250 embers) and
+  `dsLake` in the north-east corner of the Frozen Lake (12 × 16 cells, reward 600). Cells are
+  `MECH.cell` 0.5 m. Each zone's cleared cells are stored as a bitset (32 cells per number) with a
+  count. Zones only matter once their area is open. They never lie on a helper home, courier trail
+  or the lake ice.
+- **Wading.** Without the plough, deep snow just ahead of or under the player slows them to
+  `wade` 45 % speed. Helpers are not affected.
+- **The plough.** `pad_plough` in Pinewood (400 embers + 10 planks, after `pad_woodbelt`) grants tier
+  1. Moving inside a zone automatically pushes it: speed 80 % (`ploughSpeed[0]`), clearing every cell
+  within `bladeRadius` 0.8 m of the player (a 1.6 m swath) permanently. `pad_ploughBlade` in
+  Ironridge (1700 embers + 6 ingots, after `pad_mineLift`) grants tier 2: 1.2 m radius (2.4 m swath)
+  at full speed.
+- **Finds** (`MECH.finds`, five per zone) are revealed when the cell under them is cleared: an ember
+  cache (150 and 300 embers), a buried crate (a `pile` station: 12 planks in Pinewood, 12 smoked fish
+  at the lake), two lost villagers per zone (see §2), and a landmark (`lm_pineStatue`,
+  `lm_lakeSculpture`).
+- **Completion.** Clearing 100 % of a zone pays its reward as an ember pile at the zone's centre.
+- **Quests.** `q_plough` (build the plough), `q_ploughLot` (clear 150 cells, guided to the nearest
+  deep cell of `dsPine`).
+- **Events.** `ploughStart` / `ploughStop` (once per push, with a 0.35 s grace),
+  `snowCleared {zone, cells}` (batched every 0.15 s), `findRevealed {find, kind, x, z}`,
+  `zoneCleared {zone}`. Stats: `snowCells`, `zonesCleared`.
+- **View** (`src/view/plough.ts`): instanced snow cells rebuilt per zone when its version changes,
+  snow banks at freshly cleared edges, the player wading or pushing the plough.
 
 ## 2. Rescue walks — every area from Pinewood (`rescue`)
 
-**Fantasy.** Not everyone made it to the counter. Take a lantern out into the white and bring
-them home.
+Not everyone made it to a counter. Take a lantern out into the cold and bring them home.
 
-- **Lost villagers** lie buried at fixed spots in the storm fringe beyond the warm radius and under
-  deep snow (24 in the whole valley, a collectible set; a few are revealed only by ploughing).
-- A camp pad grants the **rescue lantern**. Its glow (radius 6 m, upgradable to 9 m) is the leash.
-- Standing next to a buried villager digs them out (about 1.5 s, automatic). They become a
-  **follower**: they trail the player in a conga line (up to 3, upgradable to 6), stumbling along at
-  the player's pace. A follower left outside the glow simply stops and waits where they are, safe,
-  until the player comes back. Nothing can go wrong.
-- Lead followers into any warm radius (the camp, a lit brazier) and they **thaw with the full
-  effect**, join the population, and pay a large ember bonus. Each lost villager is a named
-  character with one line of flavour, listed on a "Found" page (x / 24). Finding all in an area
-  pays a bonus; finding all 24 unlocks a camp monument.
-- **Whiteout fringe.** Beyond the warm radius visibility closes in (heavy fog, wind); the lantern
-  opens a pocket of clarity. Purely atmosphere and navigation, never damage.
-- Events: `lanternOn/Off`, `digStart`, `rescued {id}`, `followerWait {id}`, `followerHome {id}`,
-  `areaAllFound {area}`, `allFound`.
+- **Lost villagers** (`MECH.villagers`): 24 named characters with one line of flavour each, six in
+  each of Pinewood, Frozen Lake, Ironridge and Beacon Peak. Four (two per plough zone) are buried
+  under deep snow and can only be dug out once a plough find reveals them. A villager can be dug out
+  once their area is open.
+- **The lantern.** `pad_lantern` in camp (530 embers, after `pad_stoker`) grants tier 1: glow radius
+  6 m, up to 3 followers. `pad_lantern2` (2600 embers, after `pad_hearth4`) grants tier 2: 9 m, 6
+  followers (`MECH.glow`, `MECH.maxFollowers`). The lantern glows whenever the player is outside
+  warmth (with 0.5 m of hysteresis).
+- **Digging.** Standing within 1.4 m of a diggable villager for `digTime` 1.5 s digs them out, if
+  there is room for another follower. They join the line as a **follower**.
+- **The line.** Followers trail one another about 1 m apart at the player's pace. A follower that
+  ends up outside the glow stops and **waits** where they are; when the glow reaches them again they
+  rejoin. Nothing can go wrong.
+- **Home.** A follower or waiting villager inside any warmth (the Hearth's warm radius, 1 m less, or
+  within `brazierWarm` 1 m of a lit brazier) goes home: population +1 (each rescued villager also
+  brings their own home, see DESIGN §3), `rescueBonus` 60 embers, stat `rescued`. Finding everyone in
+  an area pays `areaFoundBonus` 400. Finding all 24 unlocks `allFound`, which raises the camp
+  `monument`. The lantern pad also raises the `foundBoard` in camp; the Journal's Found page lists
+  everyone (x / 24).
+- **Whiteout fringe** (`src/view/rescue.ts`): mist layers close in around the player outside warmth;
+  the lantern's glow and any warmth stay clear. Atmosphere only, never gameplay.
+- **Quests.** `q_lantern`, `q_rescue` (lead one villager home). The guide leads to warmth while
+  anyone follows, else to the nearest waiting villager, else the nearest diggable one, else to the
+  deep snow still hiding someone.
+- **Events.** `lanternOn` / `lanternOff`, `digStart {id}`, `rescued {id}`, `followerWait {id}`,
+  `followerHome {id}`, `areaAllFound {area}`, `allFound`.
 
 ## 3. Ice skating — Frozen Lake (`skate`)
 
-**Fantasy.** The lake is a rink. Glide.
+The lake is a rink. Glide.
 
-- On **ice surfaces** (zones in data) the player's movement has momentum: lower acceleration and
-  friction, top speed 1.5× normal, turns carve. Tuned to feel graceful, not slippery-frustrating:
-  releasing the stick glides to a stop in about 1.5 s; pushing against the glide brakes quickly.
-- Stations on the lake stand on **grip mats** (boardwalk/snow patches) where movement is normal, so
-  precise standing is never fought by the ice. Walls bounce gently.
-- **Fish leaps.** Small splashes telegraph a fish about to jump along the ice ahead of the player's
-  path; skating through one at speed scoops it straight onto the stack (a bonus fish source that
-  rewards flowing lines). A streak of consecutive leaps raises a combo with rising pitch.
-- Carrying a tall stack while skating makes the stack lean dramatically into turns (pure show).
-- Upgrade: sharpened skates (ingots) — tighter turns, higher top speed. Helpers and couriers use the
-  ice normally (the sled dog is faster on it).
-- Events: `skateStart`, `skateStop`, `fishLeapSpawn`, `fishLeapCatch {combo}`, `skateBounce`.
+- **Ice** (`MECH.ice`): one rounded sheet in the middle of the Frozen Lake yard, about 17.6 × 14.8 m
+  (three overlapping rectangles, `RINK`). Ice counts only while the lake is open and the cell is not
+  under deep snow. The nine ice-fishing holes stand on its north and east rims, each on a **grip
+  mat** (radius 1.3 m) where movement is normal, so standing to fish is never a fight with the ice.
+- **Momentum** (`skateVelocity`). On ice the player's velocity eases toward the stick direction
+  instead of snapping to it. Top speed is `iceTop` 1.5× normal (1.75× with sharpened skates).
+  Released, the player glides to a stop in about 1.5 s (rate 2.0); pushing against the glide brakes
+  quickly (6.0); otherwise speed builds at 2.6 (3.4 with skates). Hitting a solid at more than 2 m/s
+  bounces the player back gently (velocity × −0.35).
+- **Fish leaps.** While skating faster than 3 m/s, a leap spawns every 1.0–2.2 s, 3.5–5 m ahead along
+  the player's line and up to 0.8 m to either side (at most three at once, only on ice). Each lasts
+  2.6 s. Passing within 1.1 m of one at more than 2.5 m/s catches it: a fish goes onto the stack if
+  there is room and the flame is not held (otherwise it is let go with a splash, but the catch still
+  counts). Catches within 4 s of each other build a combo; a leap that expires uncaught resets it.
+  Stats: `fishLeaps`, plus `harvest.fish` for a kept fish.
+- **Sharpened skates.** `pad_skates` in Ironridge (1850 embers + 6 ingots, after `pad_forge`).
+- **Quest.** `q_skate` (catch one leaping fish). The guide points at the nearest leap, otherwise
+  back and forth along `skateLane` to build speed.
+- **Events.** `skateStart`, `skateStop`, `fishLeapSpawn {id, x, z}`, `fishLeapCatch {combo, x, z,
+  kept}`, `skateBounce`.
+- **View** (`src/view/skate.ts`): blades and skating pose, carving trails, the leap telegraph and
+  arcing fish; the camera looks further ahead while gliding.
 
 ## 4. Crank by circling — Ironridge (`crank`)
 
-**Fantasy.** Put your back into it: walk the capstan round.
+Walk the capstan round.
 
-- A **Crank** station has a ring around it (inner 1.2 m, outer 2.8 m). While the player moves inside
-  the ring, their change of angle around the centre accumulates as turns (either direction; reversing
-  is allowed but wastes a little). A push-bar visibly swings round with the player.
-- Two uses:
-  - **Forge bellows.** Turns build **blast** (0–100 %), which decays over about 25 s. The forge
-    always works at 1× on its own; with blast it runs up to 3×. A booster, never a requirement.
-  - **Mine lift.** Every 2 full turns hauls a cage of 6 ore up the shaft into the pit-head pile —
-    a much faster ore source than chipping veins.
-- Automation: hire a villager (later, a reindeer) who walks the capstan for you at a steady pace.
-- Feel: ratchet clicks per notch, rope creak, the cage rising in view as you circle, bellows
-  breathing and the forge fire brightening with blast.
-- Events: `crankNotch {id}`, `crankTurn {id}`, `blast {level}`, `liftArrive {n}`.
+- **Capstans** (`MECH.cranks`): `capBellows` and `capLift`, each with a ring from `inner` 1.2 m to
+  `outer` 2.8 m around it. While the player is inside the ring, the change of their angle around the
+  centre winds it, in either direction; reversing direction costs 30 % of that movement. Eight
+  `crankNotch` events per turn; `crankTurn` and stat `crankTurns` per whole turn.
+- **Forge bellows** (`pad_bellows`, 1200 embers, after `pad_forge`). Each turn adds 0.25 **blast**
+  (0–1); blast decays by 1/25 per second (full to nothing in 25 s). The forge runs at `1 + 2 × blast`
+  speed (`procBoost`): 1× on its own, up to 3×. A booster, never a requirement. Event `blast {level}`
+  at each tenth.
+- **Mine lift** (`pad_mineLift`, 1700 embers, after `pad_miner`; unlocks the capstan, the lift frame
+  and the pit-head pile `shaftPile`, cap 60). Every 2 turns hauls a cage of 6 ore into the pile. If the
+  pile has less than 6 free, the cage waits at the top until there is room, so it never overfills.
+  Event `liftArrive {n}`, stat `liftCages`.
+- **Automation.** `pad_winder` (2700 embers, after `pad_mineLift`) hires the `winder` (helper role
+  `crank`), who walks the lift's ring at a steady pace. The bellows have no helper.
+- **Quests.** `q_pump` (4 turns of the bellows), `q_lift` (two cages). The guide puts the player on
+  the ring and then keeps a point a little ahead around it.
+- **View** (`src/view/late/crank.ts`): push bars swing with whoever walks the ring, the cage rises,
+  the bellows breathe and the forge fire brightens with blast.
 
 ## 5. Carry the flame — Beacon Peak and the finale (`flame`)
 
-**Fantasy.** The Great Beacon cannot be lit with a spark. Its fire must be carried from the Hearth,
-up the mountain, through the wind.
+The Great Beacon cannot be lit with a spark. Its fire is carried from the Hearth, up the mountain.
 
-- At the Hearth (or any lit brazier) the player takes up a **flame** (held aloft, separate from the
-  carry stack — both hands are needed, so the stack must be empty to take it, and taking items while
-  holding it is disabled). `flame` is 0–1.
-- In the cold it gutters: it shrinks over about 20 s of walking outside warmth (faster in marked
-  wind gaps), not at all inside a warm radius. Reaching any **lit brazier** restores it to full.
-- Arriving at an **unlit brazier** with a living flame lights it: a permanent pocket of warmth
-  (snow melts in a ring, the next stretch of the trail is revealed) and a new place to take or
-  restore the flame. The **Trail of Light** up Beacon Peak is a chain of 7 braziers spaced so each
-  leg is comfortably makeable, with two optional risky short-cuts through wind gaps.
-- If the flame goes out, nothing is lost: walk back to the last lit brazier (always near) and try
-  again. The quest arrow always points to the nearest lit brazier when the flame is low or out.
-- **Finale.** When the Beacon's four build stages are complete it stands dark. The final act is to
-  carry the flame from the last brazier to the Beacon's crown. Lighting it triggers the existing
-  finale sequence (storm breaks, dawn, the Long Night ends).
-- Elsewhere: one optional unlit brazier in each earlier area; lighting it gives that yard a small
-  permanent Cosy bonus. In endless mode, the **Lantern Festival** order type asks the player to
-  light a chain of festival lamps around the camp with a carried flame.
-- Events: `flameTaken`, `flameLevel {v}` (throttled), `flameOut`, `brazierLit {id}`,
-  `trailComplete`, `beaconLit`.
+- **Taking it.** Standing still for 0.6 s within 2.2 m of a flame source (the Hearth, or any lit
+  brazier in an open area) with an **empty pack** takes up the flame, but only while there is
+  something it could light. Both hands hold it: nothing is picked up, harvested or kept from a fish
+  leap while it is held. `flame.level` is 0–1.
+- **Setting it down.** Standing still for 1.2 s at the Hearth (or at any source once there is
+  nothing left to light) sets it down. After taking or setting down, the player must move before the
+  next one, so it never flickers.
+- **Guttering.** At a source the flame is restored to full. Outside warmth it burns down: on Beacon
+  Peak a full flame lasts `flameLife` 4 s; elsewhere in the valley it lasts `LOWLAND_FACTOR` 6 times
+  longer (24 s); inside a wind gap it burns `windFactor` 2.4 times faster on top of the mountain
+  rate. Inside warmth it does not burn down. At 0 it goes out (`flameOut`) and is simply gone: walk
+  back to a source and take it again. Nothing else is lost.
+- **Braziers** (`MECH.braziers`). Bringing a lit flame within 1.6 m of an unlit brazier in an open
+  area lights it for good; it becomes a flame source and a small pocket of warmth (1 m).
+  - **Trail of Light**: seven `trail` braziers up Beacon Peak, lit strictly in order (`nextTrail`).
+    Rock barriers (`peakBarrierRocks`) force a side passage at each of two crossings; the narrow
+    middle gaps are the two **wind gaps**, a risky short-cut. A trail leg is tuned to use about half a
+    flame. Stat `trailLit`; `trailComplete` after the seventh.
+  - **Yard braziers**: one optional brazier in each of Kettle Yard, Pinewood, Frozen Lake and
+    Ironridge. Lighting one multiplies dish prices by 1.03 for good (`mods.priceMul`).
+- **Finale.** With all four Beacon stages built and the trail complete, carrying the flame within
+  `beacon.reach` 3.4 m of the Beacon lights it (`beaconLit`, stat `beaconLit`) and starts the finale
+  (`startFinale`). The flame is consumed.
+- **Lantern Festival** (Open Season). An occasional order asks the player to light the six festival
+  lamps spread around the camp and yards (`MECH.festivalLamps`, within 1.4 m each). While it is open
+  the carried flame burns down anywhere, warmth included, lasting `festivalLife` 16 s, so the journey
+  needs relighting on the way. It pays `festivalReward` 620 embers, growing 8 % per season level. At
+  most one per season and never straight after another.
+- **Quests.** `q_trail` (light all seven), `q_lightBeacon` (carry the flame to the Beacon). The guide
+  first has the player empty their hands (put each item where it is used, on a pad that needs it, or
+  in a bin), then takes them to the source nearest the goal, and sends them back to the nearest
+  source first whenever the flame would not last to the goal. Holding the flame when the quest does
+  not need it, the guide leads to the Hearth to set it down.
+- **Events.** `flameTaken`, `flameDown`, `flameLevel {v}` (every 0.5 s), `flameOut`,
+  `brazierLit {id}` (also for festival lamps), `trailComplete`, `beaconLit`.
+- **View** (`src/view/late/flame.ts`, `src/view/late/groundfx.ts`): the held flame, braziers, wind
+  gap streamers, festival lamps and melted rings round lit braziers.
 
 ---
 
 ## Integration rules
 
-- Each mechanic is a small, data-driven sim module (`src/sim/plough.ts`, `rescue.ts`, `skate.ts`,
-  `crank.ts`, `flame.ts`) with state under one key, serialised, migrated from older saves, covered by
-  unit tests, and exercised by the headless bot (the bot must plough, rescue, skate, crank and carry
-  the flame to finish the campaign).
-- The quest chain introduces each with one quest and one line of text. Guidance arrows must always
-  have a correct target for every state of every mechanic.
-- None of them may create a soft-lock: every state has a useful action available.
-- Balance: they add delight and options, not length for its own sake. Campaign target stays about
-  2–3 hours for a person.
+- Each mechanic is a small, data-driven sim module with its state under one key, serialised,
+  defaulted for older saves, covered by `tests/mechanics.test.ts`, and exercised by the bot: with
+  every mechanic on, the bot must plough, rescue, skate, crank and carry the flame to finish the
+  campaign (`tests/bot.test.ts`, `tests/bot-shipped.test.ts`).
+- Every configuration of the five switches must be self-consistent (`tests/mechflags.test.ts`) and
+  free of soft-locks (`tests/softlock.test.ts`: every state has a useful action and the guide always
+  has a target).
+- The mechanics add options and delight, not length for its own sake. The campaign target stays
+  about 2–3 hours for a person.

@@ -21,7 +21,7 @@ const autoplayParam = params.get('autoplay') === '1';
 let timeScale = Math.max(0, Number(params.get('timescale') ?? '1') || 1);
 const fresh = params.get('fresh') === '1' || params.get('new') === '1';
 
-// Development switch for the five mechanics (shipped data has them OFF):
+// Development switch for the five mechanics (shipped data has all five ON; see SHIPPED_MECHANICS):
 //   ?mech=plough,rescue,skate   ?mech=all   (or __fk.cheat.mechanics('all') at runtime)
 function parseMech(v: string | null): Record<string, boolean> | null {
   if (!v) return null;

@@ -2,7 +2,7 @@
 // clutter zones and hand-placed landmarks, per area. Every area's work loop is a compact walled yard that
 // opens towards the camp; counters sit in gaps of the outer palisade with the Icebound crowd massed beyond.
 // Clutter zones and landmarks are decorative only (no collision) and are kept out of walk lanes, stations,
-// pads, conveyors, queues, helper homes and courier trails (checked by tests/dressing.test.ts).
+// pads, conveyors, queues, helper homes and courier trails (checked by tests/layout.test.ts).
 
 export type FloorType = 'planks' | 'cobble' | 'packedEarth' | 'ice' | 'stone';
 export type XZ = [number, number];

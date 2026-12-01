@@ -1,6 +1,6 @@
 // Carry the flame (docs/MECHANICS.md §5). Stand still a moment at the Hearth or a lit brazier with an empty
 // pack to take up the flame (both hands; no picking up while held); stand still at a source again to set it
-// back. Outside warmth it gutters over ~20 s (faster in wind gaps); a lit brazier restores it. Carry it to
+// back. Outside warmth it gutters (about 24 s in the lowland, 4 s on the peak, faster in wind gaps); a lit brazier restores it. Carry it to
 // unlit braziers to light them (the Trail of Light in order), to the finished Beacon's crown for the finale,
 // and to festival lamps for Lantern Festival orders.
 

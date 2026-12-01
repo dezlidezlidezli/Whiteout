@@ -1,13 +1,12 @@
-// The campaign bot on the SHIPPED data: every signature mechanic switched off (what players get until the
-// view draws them). Same pacing rules as the full-mechanics run in bot.test.ts; the areas are a little
-// shorter without the mechanic quests.
+// The campaign bot on the SHIPPED data, exactly as players get it (GAME_DATA with SHIPPED_MECHANICS).
+// The assertions follow whichever mechanics are switched on, so this stays valid if a flag changes.
 import { describe, expect, it } from 'vitest';
 import { GAME_DATA, SHIPPED_MECHANICS } from '../src/data';
 import { runBot } from './bot';
 
 const min = 60;
 
-describe('headless campaign bot, shipped data (mechanics off)', () => {
+describe('headless campaign bot, shipped data', () => {
   it('plays all five areas to the finale, then 20 minutes of Open Season', () => {
     expect(GAME_DATA.mechanics).toEqual(SHIPPED_MECHANICS);
     const r = runBot({ seed: 1, maxMinutes: 180, endlessMinutes: 20, data: GAME_DATA });

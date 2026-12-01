@@ -67,7 +67,7 @@ export const LATE_QUESTS: QuestDef[] = [
   { id: 'q_trail', text: 'Light the Trail of Light', goal: { type: 'stat', stat: 'trailLit', n: 7 },
     guide: { type: 'flame', target: 'trail' }, reward: 400, hint: 'Take up the flame at the Hearth with empty hands, and carry it up the peak' },
   pad('beacon1', 'Raise the Beacon frame', 400, 'Rebuild the Great Beacon to end the Long Night'),
-  pad('peakLights', 'Light the trail braziers', 400),
+  pad('peakLights', 'Sew warm cloaks', 400),
   pad('beacon2', "Set the Beacon's iron crown", 500),
   pad('feastCounterB', 'Open a second feast counter', 500),
   pad('chef', 'Hire a chef', 500),
