@@ -9,6 +9,7 @@ import type { SimEvent } from '../sim';
 import type { Sim } from '../sim';
 import { deepAt, deepSnowZones, forEachDeepCell } from '../sim/plough';
 import { createProp, getDeepSnowMesh, getSnowBankMesh } from './models';
+import { makeSeeThrough } from './occlude';
 
 const VARIANTS = 4;
 const _m = new THREE.Matrix4();
@@ -101,6 +102,8 @@ export class PloughView {
         im.receiveShadow = true;
         // Fresh, bright pillows (instance colour may exceed 1: it multiplies the vertex colours).
         im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(z.total * 3), 3);
+        // Deep snow between the camera and the player dissolves like any other occluder.
+        makeSeeThrough(im);
         parent.add(im);
         list.push(im);
       }

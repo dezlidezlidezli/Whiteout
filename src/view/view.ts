@@ -728,6 +728,11 @@ export class View {
     return this.skate ? this.skate.debug() : null;
   }
 
+  /** Debug/e2e: Icebound bodies drawn and how many pairs visibly interpenetrate. */
+  debugCrowdOverlap(): { bodies: number; overlaps: number } {
+    return this.crowd.debugOverlap();
+  }
+
   /** Debug/e2e: rescue presentation state (null when the mechanic is off). */
   debugRescue(): ReturnType<RescueView['debug']> | null {
     return this.rescue ? this.rescue.debug() : null;

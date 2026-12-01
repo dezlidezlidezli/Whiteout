@@ -29,6 +29,11 @@ interface Villager {
   wave: number;
 }
 
+/** Personal radius of a frozen body (crowd mesh footprint ~0.5 m wide at scale 1). */
+const BODY_R = 0.28;
+interface CustView { yaw: number; seen: number; ox?: number; oz?: number }
+interface Body { st: CustView; x: number; z: number; bx: number; bz: number; y: number; yaw: number; tilt: number; sc: number; sy: number; tint: number; r: number; shx?: number }
+
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
@@ -49,7 +54,9 @@ export class Crowd {
   private cheerT = 0;
   readonly maxVillagers: number;
   /** Per-customer view state (thaw start time, last pos for facing). */
-  private cust = new Map<number, { yaw: number; seen: number }>();
+  private cust = new Map<number, CustView>();
+  private huddle: Body[] = [];
+  private grid = new Map<number, number[]>();
   private data: GameData;
 
   constructor(parent: THREE.Object3D, data: GameData, maxVillagers = 400) {
@@ -137,6 +144,75 @@ export class Crowd {
     return v;
   }
 
+  /** Push overlapping bodies apart (symmetric, 3 passes, 0.6 m hash cells); offsets are kept per person. */
+  private relax(n: number): void {
+    const CELL = 0.6;
+    const key = (x: number, z: number) => (Math.floor(x / CELL) + 4096) * 8192 + (Math.floor(z / CELL) + 4096);
+    for (let pass = 0; pass < 3; pass++) {
+      this.grid.clear();
+      for (let i = 0; i < n; i++) {
+        const q = this.huddle[i];
+        const k = key(q.x, q.z);
+        const l = this.grid.get(k);
+        if (l) l.push(i);
+        else this.grid.set(k, [i]);
+      }
+      for (let i = 0; i < n; i++) {
+        const a = this.huddle[i];
+        const cx = Math.floor(a.x / CELL);
+        const cz = Math.floor(a.z / CELL);
+        for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gz = cz - 1; gz <= cz + 1; gz++) {
+          const l = this.grid.get((gx + 4096) * 8192 + (gz + 4096));
+          if (!l) continue;
+          for (const j of l) {
+            if (j <= i) continue;
+            const b = this.huddle[j];
+            let dx = b.x - a.x;
+            let dz = b.z - a.z;
+            const min = a.r + b.r;
+            let d2 = dx * dx + dz * dz;
+            if (d2 >= min * min) continue;
+            let d = Math.sqrt(d2);
+            if (d < 1e-4) {
+              // Exactly on top of each other: split along a per-pair direction.
+              dx = Math.cos(i * 2.4 + j);
+              dz = Math.sin(i * 2.4 + j);
+              d = 1;
+              d2 = 0;
+            }
+            const push = (min - Math.sqrt(d2)) / 2 / d;
+            a.x -= dx * push;
+            a.z -= dz * push;
+            b.x += dx * push;
+            b.z += dz * push;
+          }
+        }
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      const q = this.huddle[i];
+      // Keep the offset bounded (bodies drift back towards their sim spot when room opens up).
+      const ox = Math.max(-1.5, Math.min(1.5, q.x - q.bx)) * 0.985;
+      const oz = Math.max(-1.5, Math.min(1.5, q.z - q.bz)) * 0.985;
+      q.st.ox = ox;
+      q.st.oz = oz;
+    }
+  }
+
+  /** Debug/e2e: frozen bodies drawn this frame and pairs that visibly intersect (closer than 85 % of the sum of radii). */
+  debugOverlap(): { bodies: number; overlaps: number } {
+    const n = this.frozen.count;
+    let overlaps = 0;
+    for (let i = 0; i < n; i++) {
+      const a = this.huddle[i];
+      for (let j = i + 1; j < n; j++) {
+        const b = this.huddle[j];
+        if (Math.hypot(a.x - b.x, a.z - b.z) < (a.r + b.r) * 0.85) overlaps++;
+      }
+    }
+    return { bodies: n, overlaps };
+  }
+
   cheer(intensity = 1): void {
     this.cheerT = Math.max(this.cheerT, 1.6 * intensity);
   }
@@ -151,6 +227,7 @@ export class Crowd {
     const b = this.data.balance;
     let nf = 0;
     let nt = 0;
+    let nh = 0;
     this.cheerT = Math.max(0, this.cheerT - dt);
     const seen = s.tick;
     for (const c of s.customers) {
@@ -183,8 +260,21 @@ export class Crowd {
         const yaw = moving ? st.yaw : Math.PI + (h3 - 0.5) * 0.9 + Math.sin(time * 0.3 + h2 * 6) * 0.15;
         const sc = 0.9 + h1 * 0.18;
         const y = moving ? Math.abs(Math.sin(time * 9 + c.id)) * 0.05 : 0;
-        this.put(this.frozen, nf++, x + jx + shiverX, y, z + jz, yaw, waddle + shiver, sc, 1 - h2 * 0.06);
-        this.frozen.setColorAt(nf - 1, _c.setHex(FROZEN_TINTS[Math.floor(h2 * FROZEN_TINTS.length) % FROZEN_TINTS.length]));
+        // Placed after the loop, once the huddle has been relaxed so no two bodies intersect.
+        const q = this.huddle[nh++] ??= { st, x: 0, z: 0, bx: 0, bz: 0, y: 0, yaw: 0, tilt: 0, sc: 1, sy: 1, tint: 0, r: 0 };
+        q.st = st;
+        q.bx = x + jx;
+        q.bz = z + jz;
+        q.x = q.bx + (st.ox ?? 0);
+        q.z = q.bz + (st.oz ?? 0);
+        q.y = y;
+        q.yaw = yaw;
+        q.tilt = waddle + shiver;
+        q.sc = sc;
+        q.sy = 1 - h2 * 0.06;
+        q.tint = FROZEN_TINTS[Math.floor(h2 * FROZEN_TINTS.length) % FROZEN_TINTS.length];
+        q.r = BODY_R * sc;
+        q.shx = shiverX;
       } else {
         // Thaw: colour floods in, a little hop, then a happy trot to camp.
         const t = c.phase === 'thaw' ? Math.min(1, c.t / b.thawTime) : 1;
@@ -196,6 +286,14 @@ export class Crowd {
         this.put(this.thawed, nt++, x, hop, z, yaw, waddle, sc);
         this.thawed.setColorAt(nt - 1, _c.copy(ICE).lerp(coat, smooth(t)));
       }
+    }
+    // Relax the huddle: personal radius per body, a few cheap separation passes over a spatial hash; the
+    // offsets persist per person (st.ox/oz) so the crowd settles instead of jittering. Shiver stays inside it.
+    this.relax(nh);
+    for (let i = 0; i < nh; i++) {
+      const q = this.huddle[i];
+      this.put(this.frozen, nf++, q.x + (q.shx ?? 0), q.y, q.z, q.yaw, q.tilt, q.sc, q.sy);
+      this.frozen.setColorAt(nf - 1, _c.setHex(q.tint));
     }
     if (s.tick % 120 === 0) for (const [id, st] of this.cust) if (st.seen !== seen) this.cust.delete(id);
 
