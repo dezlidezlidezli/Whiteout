@@ -422,7 +422,7 @@ export const LATE_DECOR: DecorDef[] = [
   { id: 'ridgeLantern1', area: 'ironridge', model: 'lantern', x: -1.0, z: -26.0 },
   { id: 'ridgeLantern2', area: 'ironridge', model: 'lantern', x: 6.4, z: -24.6 },
   { id: 'ridgeCrate', area: 'ironridge', model: 'crate', x: -9.3, z: -25.3, solid: { r: 0.4 } },
-  { id: 'sign_peak', area: 'ironridge', model: 'signpost', x: -4.4, z: -29.4, rot: 0.3 },
+  { id: 'sign_peak', area: 'ironridge', model: 'signpost', x: -5.0, z: -29.6, rot: 0.3 },
   // Beacon Peak
   { id: 'greatBeacon', area: 'beaconPeak', model: 'beacon', x: 0, z: -57.0, solid: { r: 2.2 } },
   // Open Season decorations (camp; drawn once unlocked by their pad).

@@ -64,6 +64,8 @@ export function findProblems(): string[] {
   // 2. Frost walls (the ice plugging a closed gateway): nothing stands in the ice block.
   for (const w of D.walls) {
     for (const t of all) {
+      // The gateway's own arch frames the ice plug.
+      if (t.kind === 'woodenArch') continue;
       for (let k = 0; k + 1 < w.points.length; k++) {
         const d = segDist(t.x, t.z, w.points[k], w.points[k + 1]);
         const pen = t.r + FROST_SOLID_HALF + 0.2 - d;
@@ -343,6 +345,28 @@ for (const [name, data] of CONFIGS) describe(`world layout: ${name}`, () => {
     }
   });
 
+  it('every gateway arch stands on its gate midpoint, facing along the path; lamp posts flank it symmetrically', () => {
+    const arches = D.dressing.flatMap((a) => a.landmarks.filter((l) => l.prop === 'woodenArch'));
+    const posts = D.dressing.flatMap((a) => a.landmarks.filter((l) => l.prop === 'lampPost'));
+    for (const g of D.gates) {
+      const mx = (g.a.x + g.b.x) / 2;
+      const mz = (g.a.z + g.b.z) / 2;
+      const arch = arches.find((l) => Math.hypot(l.x - mx, l.z - mz) < 3);
+      if (g.area === 'beaconPeak') continue; // the peak's gateway is the open mountain pass (no arch)
+      expect(arch, `${g.area} arch`).toBeDefined();
+      expect(Math.hypot(arch!.x - mx, arch!.z - mz), `${g.area} arch off its gate`).toBeLessThanOrEqual(0.2);
+      // A gate along x (path along z) has yaw 0; along z, yaw pi/2 (mod pi).
+      const alongX = Math.abs(g.b.x - g.a.x) > Math.abs(g.b.z - g.a.z);
+      const yaw = (((arch!.yaw ?? 0) % Math.PI) + Math.PI) % Math.PI;
+      expect(Math.abs(yaw - (alongX ? 0 : Math.PI / 2)), `${g.area} arch yaw`).toBeLessThan(0.05);
+      // Lamp posts within 4 m of the gate come in mirrored pairs about its centre line.
+      for (const p of posts.filter((q) => Math.hypot(q.x - mx, q.z - mz) < 4)) {
+        const mirror = alongX ? { x: 2 * mx - p.x, z: p.z } : { x: p.x, z: 2 * mz - p.z };
+        expect(posts.some((q) => Math.hypot(q.x - mirror.x, q.z - mirror.z) < 0.2), `${g.area} lamp post at (${p.x}, ${p.z}) has no mirror`).toBe(true);
+      }
+    }
+  });
+
   it('every gate has an arch and a path', () => {
     for (const a of D.areas) {
       if (a.id === 'camp' || a.id === 'beaconPeak' || a.id === 'kettleYard') continue;
@@ -476,6 +500,14 @@ for (const [name, data] of CONFIGS) describe(`world layout: ${name}`, () => {
       for (const p of D.pads) if (Math.hypot(p.x - x, p.z - z) < FOOTPRINT.pad + 0.4) bad.push(`wall post (${x}, ${z}) on ${p.id}`);
     }
     for (const p of D.pads) for (const b of walls) if (bd(p.x, p.z, b) < FOOTPRINT.pad) bad.push(`wall through ${p.id}`);
+    // Decor never stands on any pad (including pads that only appear later), not even by a tolerance.
+    for (const p of D.pads) {
+      for (const d of D.decor) {
+        if (FLAT_DECOR.has(d.model) || d.id.startsWith('tree') || padBuilds(p.id, d.id)) continue;
+        const gap = Math.hypot(d.x - p.x, d.z - p.z) - FOOTPRINT.pad - R(d.model) * (d.scale ?? 1);
+        if (gap < 0.2) bad.push(`decor ${d.id} (${d.model}) on ${p.id} (clear by ${gap.toFixed(2)} m)`);
+      }
+    }
     // 3. A station's zone (its reach) is never cut by a wall: the player can stand all round its front.
     for (const st of D.stations) {
       if (st.type === 'counter' || st.type === 'node') continue;

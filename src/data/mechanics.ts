@@ -178,7 +178,7 @@ export const MECH: MechDef = {
   braziers: [
     // One optional brazier per earlier yard: lighting it makes that yard a little Cosier for good.
     { id: 'brazierYard', area: 'kettleYard', x: 2.8, z: 6.0, kind: 'yard' },
-    { id: 'brazierPine', area: 'pinewood', x: -9.4, z: 9.6, kind: 'yard' },
+    { id: 'brazierPine', area: 'pinewood', x: -10.2, z: 9.8, kind: 'yard' },
     { id: 'brazierLake', area: 'frozenLake', x: 27.8, z: 7.0, kind: 'yard' },
     { id: 'brazierRidge', area: 'ironridge', x: 0.6, z: -28.4, kind: 'yard' },
     // The Trail of Light up Beacon Peak (lit in order; legs of ~6–9 m around the rock barriers).
