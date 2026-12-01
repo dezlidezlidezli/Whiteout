@@ -57,7 +57,7 @@ export const STATIONS: StationDef[] = [
     id: 'crateA', type: 'pile', area: 'kettleYard', name: 'Fish crate', model: 'fishCrate', x: -3.4, z: 13.2,
     solid: { r: 0.75 }, reach: 1.75, item: 'fish', cap: 14, start: 6, refill: 0, accepts: true,
   },
-  { id: 'shelfYard', type: 'shelf', area: 'kettleYard', name: 'Bin', model: 'barrel', x: 5.7, z: 15.4, rot: 0,
+  { id: 'shelfYard', type: 'shelf', area: 'kettleYard', name: 'Bin', model: 'barrel', x: 5.0, z: 14.3, rot: 0,
     solid: { r: 0.45 }, reach: 1.7 },
   {
     id: 'kettleA', type: 'processor', area: 'kettleYard', name: 'Kettle', model: 'kettle', x: -2.2, z: 10.0,
@@ -81,7 +81,7 @@ export const STATIONS: StationDef[] = [
     id: 'woodpile', type: 'pile', area: 'pinewood', name: 'Woodpile', model: 'woodPile', x: -11.4, z: -2.8,
     solid: { r: 0.9 }, reach: 1.9, item: 'log', cap: 30, start: 0, refill: 0, accepts: true, unlockedBy: 'pad_lumberjack',
   },
-  { id: 'shelfPine', type: 'shelf', area: 'pinewood', name: 'Bin', model: 'barrel', x: -12.4, z: 9.6, rot: 0,
+  { id: 'shelfPine', type: 'shelf', area: 'pinewood', name: 'Bin', model: 'barrel', x: -12.4, z: 8.7, rot: 0,
     solid: { r: 0.45 }, reach: 1.7 },
   ...pines(),
 ];
@@ -194,7 +194,7 @@ export const PADS: PadDef[] = [
     requiresPop: 6, effects: [{ type: 'hire', helper: 'yardFisher' }], icon: { character: 'fisher' } },
   { id: 'pad_porter', area: 'kettleYard', x: 4.4, z: 7.6, label: 'Hire a porter', cost: 150, requires: ['pad_fisherYard'],
     requiresPop: 10, effects: [{ type: 'hire', helper: 'porter' }], icon: { character: 'porter' } },
-  { id: 'pad_crateB', area: 'kettleYard', x: -4.4, z: 15.2, label: 'Cut another fishing hole', cost: 160, requires: ['pad_porter'],
+  { id: 'pad_crateB', area: 'kettleYard', x: -4.4, z: 14.8, label: 'Cut another fishing hole', cost: 160, requires: ['pad_porter'],
     effects: [{ type: 'unlock', id: 'streamHole2' }], icon: { prop: 'iceHole' } },
   { id: 'pad_beltA', area: 'kettleYard', x: -0.8, z: 13.6, label: 'Stew conveyor', cost: 260, requires: ['pad_porter'],
     effects: [{ type: 'unlock', id: 'beltA' }], icon: { prop: 'conveyor' } },

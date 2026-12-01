@@ -160,6 +160,31 @@ describe('rescue walks', () => {
 });
 
 describe('ice skating', () => {
+  it('on the rink fish leaps appear within a few seconds of skating; no deep-snow lot lies on the ice', () => {
+    for (const z of M.deepSnow) {
+      for (const r of M.ice) expect(z.x0 < r.x1 && z.x1 > r.x0 && z.z0 < r.z1 && z.z1 > r.z0, `${z.id} on the ice`).toBe(false);
+    }
+    for (const seed of [1, 2, 3]) {
+      const sim = fresh(seed);
+      unlockTo(sim, 'pad_hearth3');
+      const [a, b] = M.skateLane;
+      const p = sim.state.player;
+      p.x = p.px = a.x;
+      p.z = p.pz = a.z;
+      sim.drainEvents();
+      let first = -1;
+      // Skate the lane back and forth like a player would.
+      for (let i = 0; i < 60 * 8 && first < 0; i++) {
+        const t = Math.floor(i / 150) % 2 === 0 ? b : a;
+        const l = Math.hypot(t.x - p.x, t.z - p.z) || 1;
+        sim.setMove((t.x - p.x) / l, (t.z - p.z) / l);
+        sim.step();
+        if (sim.drainEvents().some((e) => e.type === 'fishLeapSpawn')) first = i / 60;
+      }
+      expect(first, `seed ${seed}: first leap`).toBeGreaterThanOrEqual(0);
+      expect(first).toBeLessThan(4);
+    }
+  });
   it('momentum on the ice, normal footing on grip mats, fish leaps scooped at speed', () => {
     const sim = fresh();
     unlockTo(sim, 'pad_hearth3');
