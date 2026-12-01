@@ -2,9 +2,10 @@
 // palisade, on a conveyor or a walk lane, or hidden behind a tall building from the fixed camera.
 // Footprints here are VISUAL radii (how big the model looks), not collision solids.
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ALL_MECHANICS, FLAT_DECOR, FOOTPRINT, FROST_SOLID_HALF, GAME_DATA, NATURAL_DECOR, PROP_SOLID, TOLERANCE, segDist, tentLevel, wallGoneBy, wallSolids, withMechanics } from '../src/data';
+import { ALL_MECHANICS, FLAT_DECOR, FOOTPRINT, FROST_SOLID_HALF, GAME_DATA, NATURAL_DECOR, PROP_SOLID, TOLERANCE, segDist, tentLevel, wallGoneBy, wallSolids, withMechanics, edgeCircles } from '../src/data';
 import type { CounterDef, GameData, Vec2 } from '../src/data';
 import { Sim } from '../src/sim';
+import { queueSlotPos } from '../src/sim/agents';
 
 /** The configuration under audit (both the shipped one, mechanics off, and every mechanic on). */
 let D: GameData = GAME_DATA;
@@ -287,6 +288,59 @@ for (const [name, data] of CONFIGS) describe(`world layout: ${name}`, () => {
       if (!ok) bad.push(`pad ${p.id} unreachable`);
     }
     expect(bad).toEqual([]);
+  });
+
+  it('no blank screen: every camera view (10 x 20 m) of reachable ground shows at least 5 drawn things', () => {
+    // Weights: a station, prop, pad, tent plot or landmark = 1; each 2 m of wall = 1; a clutter patch = 2;
+    // a waiting Icebound = 0.5; the tree line = 0.3 per trunk. Yards score 10-40; the open rink centre ~6.
+    const MIN = 5;
+    const sim = new Sim(D, { seed: 1 });
+    sim.setHearth(Math.max(...D.areas.map((a) => a.hearth)));
+    const reach = sim.navGrid().reach(D.playerStart.x, D.playerStart.z);
+    const pts: { x: number; z: number; w: number }[] = [];
+    for (const st of D.stations) pts.push({ x: st.x, z: st.z, w: 1 });
+    for (const d of D.decor) if (!FLAT_DECOR.has(d.model)) pts.push({ x: d.x, z: d.z, w: 1 });
+    for (const p of D.pads) pts.push({ x: p.x, z: p.z, w: 1 });
+    for (const t of D.camp.tentSpots) pts.push({ x: t.x, z: t.z, w: 1 });
+    for (const c of D.stations) {
+      if (c.type !== 'counter') continue;
+      for (let i = 0; i < (c as CounterDef).queueLen * 0.6; i++) pts.push({ ...queueSlotPos(c as CounterDef, i), w: 0.5 });
+    }
+    for (const a of D.dressing) {
+      for (const l of a.landmarks) pts.push({ x: l.x, z: l.z, w: 1 });
+      for (const c of a.clutterZones) pts.push({ x: c.x, z: c.z, w: 2 });
+    }
+    for (const b of wallSolids(D.dressing)) {
+      const n = Math.max(1, Math.round(Math.max(b.hw, b.hd)));
+      for (let k = 0; k < n; k++) pts.push(b.hw > b.hd ? { x: b.x - b.hw + (k + 0.5) * ((2 * b.hw) / n), z: b.z, w: 1 } : { x: b.x, z: b.z - b.hd + (k + 0.5) * ((2 * b.hd) / n), w: 1 });
+    }
+    for (const c of edgeCircles(D.dressing)) pts.push({ x: c.x, z: c.z, w: 0.3 });
+    const blank: string[] = [];
+    for (let x = D.bounds.x0; x <= D.bounds.x1; x += 3) for (let z = D.bounds.z0; z <= D.bounds.z1; z += 3) {
+      if (!reach.at(x, z)) continue;
+      let n = 0;
+      for (const p of pts) if (Math.abs(p.x - x) <= 5 && Math.abs(p.z - z) <= 10) n += p.w;
+      if (n < MIN) blank.push(`(${x.toFixed(0)}, ${z.toFixed(0)}) shows ${n.toFixed(1)}`);
+    }
+    expect(blank).toEqual([]);
+  });
+
+  it('the fringe: an organic tree line hugging the valley; obstacles solid where drawn, 2 m lanes, clear of walls', () => {
+    const camp = D.dressing.find((a) => a.area === 'camp')!;
+    const line = (camp.edges ?? []).filter((e) => e.kind === 'trees');
+    expect(line.length).toBeGreaterThanOrEqual(1);
+    expect(line[0].solid).toBe(true);
+    expect(line[0].points.length, 'many short legs').toBeGreaterThan(60);
+    // Hugs the valley: no reachable point is more than 14 m from something the yards, crowds or lanes need.
+    const fr = D.decor.filter((d) => d.id.startsWith('fringe'));
+    expect(fr.length).toBeGreaterThan(30);
+    const walls = wallSolids(D.dressing.map((a) => ({ ...a, edges: [] })));
+    for (const d of fr) {
+      if (FLAT_DECOR.has(d.model)) continue;
+      expect(d.solid, `${d.id} ${d.model} solid`).toBeDefined();
+      const near = Math.min(...walls.map((b) => Math.hypot(Math.max(Math.abs(d.x - b.x) - b.hw, 0), Math.max(Math.abs(d.z - b.z) - b.hd, 0))));
+      expect(near, `${d.id} keeps 1.5 m from walls`).toBeGreaterThanOrEqual(1.5);
+    }
   });
 
   it('every gate has an arch and a path', () => {

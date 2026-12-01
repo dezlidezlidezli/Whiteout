@@ -10,6 +10,7 @@ export const FOOTPRINT: Record<string, number> = {
   woodPile: 1.0, pine: 1.1, smokehouse: 1.5, oreVein: 1.2, crate: 0.5, forge: 1.5, greatKitchen: 3.0,
   noticeBoard: 1.0, cabin: 2.45, signpost: 0.5, lantern: 0.35, bench: 0.8, barrel: 0.45, snowman: 0.65,
   brazier: 0.6, festivalLamp: 0.35, sled: 0.9, rock: 0.95, pineSnowy: 1.15, beacon: 2.3, tent: 1.65, pad: 0.95,
+  stump: 0.4, fallenLog: 1.1, snowyBoulderCluster: 1.1, iceShards: 0.5, well: 0.8, campfireRing: 1.0,
 };
 /**
  * Collision policy per small prop model, so nothing is ever a surprise: every instance of a model is either
@@ -20,6 +21,8 @@ export const PROP_SOLID: Record<string, number> = {
   barrel: 0.4, crate: 0.4, sled: 0.55, snowman: 0.45, brazier: 0.4, trailBrazier: 0.4, bench: 0.45,
   statue: 0.5, iceSculpture: 0.5, monument: 0.6, foundBoard: 0.3, capstan: 0.45, mineLift: 0.5,
   lantern: 0, festivalLamp: 0, signpost: 0,
+  // The storm fringe (fringe.ts): pines, boulders, stumps and landmarks are solid where they are drawn.
+  pineSnowy: 0.45, rock: 0.6, snowyBoulderCluster: 0.9, stump: 0.35, iceShards: 0.4, watchTower: 0.7, well: 0.75, campfireRing: 0.9,
 };
 /** Apply PROP_SOLID to every decor entry of those models. */
 export function applyPropSolids<T extends { model: string; scale?: number; solid?: { r: number } | { hw: number; hd: number } }>(decor: T[]): T[] {
@@ -40,7 +43,7 @@ export const FROST_SOLID_HALF = 0.8;
 /** Ground-hugging things that may overlap anything. */
 export const FLAT_DECOR = new Set(['snowDrift', 'rugMat', 'gripMat', 'windGap']);
 /** Natural scatter: may overlap each other (a dense forest is fine) but nothing built. */
-export const NATURAL_DECOR = new Set(['pineSnowy', 'rock']);
+export const NATURAL_DECOR = new Set(['pineSnowy', 'rock', 'stump', 'fallenLog', 'snowyBoulderCluster', 'iceShards']);
 /** Small set-dressing that is simply removed if it would stand inside something. */
 const REMOVABLE = new Set(['bench', 'snowman', 'signpost', 'lantern', 'barrel', 'crate', 'sled', 'brazier', 'rock', 'pineSnowy']);
 /** Overlap allowed before two things count as clipping, metres. */

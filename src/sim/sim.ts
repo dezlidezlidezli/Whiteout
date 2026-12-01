@@ -6,7 +6,7 @@ import type {
 } from '../data/types';
 import { moveCircle, pushOut } from './collision';
 import { NavGrid } from './navgrid';
-import { OUTER_BARRIER, wallSolids } from '../data/dressing';
+import { edgeCircles, wallSolids } from '../data/dressing';
 import { FROST_SOLID_HALF } from '../data/declutter';
 import type { Actor, Place, SimEvent } from './events';
 import { queueSlot, updateCustomers, updateHelpers, hireHelper } from './agents';
@@ -323,6 +323,7 @@ export class Sim {
     }
     // Yard palisades/fences (gaps cut out) and solid natural edges (the valley's tree line, rock rims, ice shelf).
     for (const w of wallSolids(this.data.dressing ?? [])) out.push({ kind: 'box', ...w });
+    for (const c of edgeCircles(this.data.dressing ?? [])) out.push({ kind: 'circle', ...c });
     // Frost walls: a block of ice plugging each closed yard's gateway (the only thing that keeps it closed).
     for (const w of this.data.walls) {
       if (this.state.areasOpen[w.area]) continue;
@@ -411,7 +412,7 @@ export class Sim {
   navGrid(): NavGrid {
     const solidsNow = this.solids();
     if (!this.nav || this.navSolids !== solidsNow) {
-      this.nav = new NavGrid(valleyBounds(), solidsNow, this.data.balance.playerRadius);
+      this.nav = new NavGrid(this.data.bounds, solidsNow, this.data.balance.playerRadius);
       this.navSolids = solidsNow;
     }
     return this.nav;
@@ -1279,17 +1280,6 @@ const SOLID_REACH = 6.5;
 const NO_SOLIDS: Solid[] = [];
 const NO_HELPERS: HelperDef[] = [];
 const cellKey = (i: number, j: number) => (i + 4096) * 8192 + (j + 4096);
-
-/** Bounding box of the valley's outer barrier (the nav map's extent). */
-let boundsCache: Rect | null = null;
-function valleyBounds(): Rect {
-  if (!boundsCache) {
-    const xs = OUTER_BARRIER.map((q) => q[0]);
-    const zs = OUTER_BARRIER.map((q) => q[1]);
-    boundsCache = { x0: Math.min(...xs) - 1, x1: Math.max(...xs) + 1, z0: Math.min(...zs) - 1, z1: Math.max(...zs) + 1 };
-  }
-  return boundsCache;
-}
 
 export function sumCounts(c: Partial<Record<ItemKind, number>> | undefined): number {
   let n = 0;
