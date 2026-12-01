@@ -314,7 +314,7 @@ export const LATE_PADS: PadDef[] = [
   { id: 'pad_cabin4', area: 'frozenLake', x: 33.0, z: 5.4, label: 'Lakeside lodge', cost: 2450, materials: { plank: 24 },
     requires: ['pad_pack4'], effects: [{ type: 'unlock', id: 'cabin4' }, { type: 'mod', key: 'spawnRate', add: 0.25 }],
     icon: { prop: 'cabin' } },
-  { id: 'pad_hearth4', area: 'camp', ...HEARTH_SPOT, label: 'Raise the Hearth', cost: 4600, materials: { plank: 40, smokedFish: 30 },
+  { id: 'pad_hearth4', area: 'camp', ...HEARTH_SPOT, label: 'Raise the Hearth', cost: 4200, materials: { plank: 34, smokedFish: 26 },
     requires: ['pad_lakeCounterB', 'pad_lakeBeltB', 'pad_smoker', 'pad_cabin4', 'pad_auger'],
     effects: [{ type: 'hearth', level: 4 }], icon: { prop: 'hearth', level: 4 } },
 

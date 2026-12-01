@@ -1,4 +1,4 @@
-// Yard dressing for the view: floors, palisades/fences (solid for collision), paths, frozen streams,
+// Yard dressing for the view: floors, palisades/fences (solid for collision), solid natural edges, paths, frozen streams,
 // clutter zones and hand-placed landmarks, per area. Every area's work loop is a compact walled yard that
 // opens towards the camp; counters sit in gaps of the outer palisade with the Icebound crowd massed beyond.
 // Clutter zones and landmarks are decorative only (no collision) and are kept out of walk lanes, stations,
@@ -23,11 +23,19 @@ export interface AreaDressing {
   }[];
   /** Hand-placed decor (arches, watch towers, lamp posts, sign boards…). Decorative, no collision. */
   landmarks: { prop: string; x: number; z: number; yaw?: number; seed?: number }[];
-  /** Natural boundaries where a built wall would look wrong (mountain rims, lake shelves): drawn, not solid
-   * (the walkable area already ends there). Every edge of the walkable world has a wall, fence, frost wall,
-   * counter gap, gate corridor or one of these. */
-  edges?: { kind: 'snowBank' | 'rocks' | 'trees' | 'iceShelf'; points: XZ[] }[];
+  /** Natural boundaries where a built wall would look wrong (mountain rims, lake shelves, the valley's tree
+   * line). With `solid: true` they block movement like a wall (EDGE_HALF thick, axis-aligned legs). Walls and
+   * solid edges are the ONLY boundaries: there are no invisible walkable rects. */
+  edges?: { kind: 'snowBank' | 'rocks' | 'trees' | 'iceShelf'; points: XZ[]; solid?: boolean }[];
 }
+
+/** Half-thickness of a solid natural edge (rocks, ice shelf, tree line). */
+export const EDGE_HALF = 0.4;
+
+/** The valley's outer barrier (world coordinates, closed loop, axis-aligned legs). */
+export const OUTER_BARRIER: XZ[] = [
+  [-48, 42], [56, 42], [56, -52], [16, -52], [16, -88], [-16, -88], [-16, -56], [-48, -56], [-48, 42],
+];
 
 /** Rect (x0..x1, z0..z1) → centre + size. */
 const box = (x0: number, x1: number, z0: number, z1: number) => ({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 });
@@ -39,10 +47,10 @@ export const DRESSING: AreaDressing[] = [
       { type: 'packedEarth', ...box(-19.4, 19.4, -18, 12) },
       { type: 'cobble', ...box(-2.6, 2.6, -2.6, 2.6) },
     ],
-    walls: [
-      { kind: 'fence', points: [[-19.4, 12.2], [-6.8, 12.2]] },
-      { kind: 'fence', points: [[6.8, 12.2], [19.4, 12.2]] },
-    ],
+    walls: [],
+    // The valley's outer barrier: a dense, solid tree line round everything, with open snow between the
+    // yards (the storm fringe) and room to walk round to where the Icebound crowds stand.
+    edges: [{ kind: 'trees', solid: true, points: OUTER_BARRIER }],
     paths: [
       { type: 'planks', width: 2.0, points: [[0, 2.8], [0, 12.0]] },
       { type: 'trampled', width: 2.2, points: [[-2.8, 0], [-19.4, 0]] },
@@ -86,15 +94,16 @@ export const DRESSING: AreaDressing[] = [
       { type: 'planks', ...box(-12.8, -10.0, 2.0, 5.4) },
     ],
     walls: [
-      { kind: 'palisade', points: [[-4.6, -3.2], [-7.8, -3.2], [-7.8, -10.2], [-27.8, -10.2], [-27.8, 10.6]] },
+      // Gateway (east, z -3.2..3.2) plugged by the Pinewood frost wall until the Hearth opens it.
+      { kind: 'palisade', points: [[-7.8, -3.2], [-7.8, -10.2], [-27.8, -10.2], [-27.8, 10.6]] },
       { kind: 'fence', points: [[-27.8, 10.6], [-7.8, 10.6]] },
-      { kind: 'palisade', points: [[-7.8, 10.6], [-7.8, 3.2], [-4.6, 3.2]] },
+      { kind: 'palisade', points: [[-7.8, 10.6], [-7.8, 3.2]] },
     ],
     paths: [{ type: 'trampled', width: 2.0, points: [[-4.6, 0], [-9.6, 0]] }],
     streams: [],
     clutterZones: [
     ],
-    landmarks: [{ prop: 'woodenArch', x: -9.0, z: 0, yaw: Math.PI / 2 }, { prop: 'firewoodRack', x: -9.6, z: -8.4, yaw: Math.PI / 2 }, { prop: 'watchTower', x: -21.0, z: 9.8 }],
+    landmarks: [{ prop: 'woodenArch', x: -9.3, z: 0, yaw: Math.PI / 2 }, { prop: 'firewoodRack', x: -9.6, z: -8.4, yaw: Math.PI / 2 }, { prop: 'watchTower', x: -21.0, z: 9.8 }],
   },
   {
     area: 'frozenLake',
@@ -112,14 +121,14 @@ export const DRESSING: AreaDressing[] = [
     walls: [
       // Counters fill the two gaps in the south palisade; open to the camp (west).
       // The far (north) side of the rink is open lake: an ice shelf, not a wall.
-      { kind: 'palisade', points: [[4.6, -3.2], [7.4, -3.2], [7.4, -16.6], [10.0, -16.6]] },
+      { kind: 'palisade', points: [[7.4, -3.2], [7.4, -16.6], [10.0, -16.6]] },
       { kind: 'palisade', points: [[27.6, -16.6], [35.2, -16.6], [35.2, 8.0]] },
       { kind: 'fence', points: [[35.2, 8.0], [7.4, 8.0]], gaps: [{ at: 13.6, width: 2.3 }, { at: 21.6, width: 2.3 }] },
-      { kind: 'palisade', points: [[7.4, 8.0], [7.4, 3.2], [4.6, 3.2]] },
+      { kind: 'palisade', points: [[7.4, 8.0], [7.4, 3.2]] },
     ],
     paths: [{ type: 'trampled', width: 2.0, points: [[4.6, 0], [8.6, 0]] }],
     streams: [],
-    edges: [{ kind: 'iceShelf', points: [[10.0, -16.6], [27.6, -16.6]] }],
+    edges: [{ kind: 'iceShelf', solid: true, points: [[10.0, -16.6], [27.6, -16.6]] }],
     // Shore only (never on the rink): nets and barrels in the west strip and the east shore.
     clutterZones: [{ theme: 'fishing', ...box(8.0, 9.2, -16.0, -14.4) }, { theme: 'fishing', ...box(33.8, 34.8, -7.6, -6.6) }],
     landmarks: [{ prop: 'dryingRack', x: 34.0, z: -1.8, yaw: Math.PI / 2 }, { prop: 'woodenArch', x: 9.0, z: 0, yaw: Math.PI / 2 },
@@ -135,8 +144,6 @@ export const DRESSING: AreaDressing[] = [
     ],
     walls: [
       { kind: 'fence', points: [[-16.6, -7.4], [-3.2, -7.4]] },
-      { kind: 'palisade', points: [[-3.2, -7.4], [-3.2, -4.2]] },
-      { kind: 'palisade', points: [[3.2, -4.2], [3.2, -7.4]] },
       { kind: 'fence', points: [[3.2, -7.4], [9.0, -7.4]] },
       { kind: 'palisade', points: [[9.0, -7.4], [9.0, -34.2], [8.3, -34.2]], gaps: [{ at: 9.6, width: 2.3 }, { at: 14.6, width: 2.3 }] },
       { kind: 'palisade', points: [[-8.3, -34.2], [-16.6, -34.2], [-16.6, -7.4]] },
@@ -155,7 +162,7 @@ export const DRESSING: AreaDressing[] = [
     area: 'beaconPeak',
     floors: [{ type: 'stone', ...box(-8, 8, -60, -25) }],
     walls: [],
-    edges: [{ kind: 'rocks', points: [[-8.3, -25.6], [-8.3, -60.3], [8.3, -60.3], [8.3, -25.6]] }],
+    edges: [{ kind: 'rocks', solid: true, points: [[-8.65, -25.9], [-8.65, -60.3], [8.65, -60.3], [8.65, -25.9]] }],
     paths: [],
     streams: [],
     clutterZones: [],
@@ -196,6 +203,15 @@ export function wallSolids(d: AreaDressing[]): { x: number; z: number; hw: numbe
         }
         piece(t, len);
         along += len;
+      }
+    }
+    // Solid natural edges (axis-aligned legs), a little thicker than a palisade.
+    for (const e of a.edges ?? []) {
+      if (!e.solid) continue;
+      for (let i = 1; i < e.points.length; i++) {
+        const [ax, az] = e.points[i - 1];
+        const [bx, bz] = e.points[i];
+        out.push({ x: (ax + bx) / 2, z: (az + bz) / 2, hw: Math.abs(bx - ax) / 2 + EDGE_HALF, hd: Math.abs(bz - az) / 2 + EDGE_HALF });
       }
     }
   }

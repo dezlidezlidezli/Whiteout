@@ -4,9 +4,10 @@ import type {
   CounterDef, DepositDef, Effect, GameData, HelperDef, ItemKind, LinkDef, NodeDef, PadDef, PileDef, ProcessorDef, Rect, Solid,
   StationDef, Vec2,
 } from '../data/types';
-import { moveCircle, navNext, pushOut } from './collision';
+import { moveCircle, pushOut } from './collision';
 import { NavGrid } from './navgrid';
-import { wallSolids } from '../data/dressing';
+import { OUTER_BARRIER, wallSolids } from '../data/dressing';
+import { FROST_SOLID_HALF } from '../data/declutter';
 import type { Actor, Place, SimEvent } from './events';
 import { queueSlot, updateCustomers, updateHelpers, hireHelper } from './agents';
 import { computeGuide, type GuideTarget } from './guide';
@@ -195,6 +196,39 @@ export class Sim {
     this.allCache = null;
     this.reachTick = -1;
     this.refreshPads(false);
+    this.rescueStuck();
+  }
+
+  /**
+   * Walls are the only boundaries, so a save from another layout may leave the player or a helper inside a
+   * solid or in a yard sealed by its frost wall: move each to the nearest free cell reachable from the start.
+   */
+  rescueStuck(): void {
+    const nav = this.navGrid();
+    const start = this.data.playerStart;
+    const reach = nav.reach(start.x, start.z);
+    const solids = this.allSolids();
+    const sealed = this.data.areas.filter((a) => !this.state.areasOpen[a.id]).map((a) => a.rects[0]);
+    const fix = (o: { x: number; z: number; px?: number; pz?: number }) => {
+      // Only when really stuck: inside a solid, or inside a yard its frost wall still seals.
+      const q0 = { x: o.x, z: o.z };
+      pushOut(q0, 0.3, solids);
+      const inSolid = Math.hypot(q0.x - o.x, q0.z - o.z) > 0.05;
+      const inSealed = sealed.some((r) => o.x > r.x0 && o.x < r.x1 && o.z > r.z0 && o.z < r.z1);
+      if (!inSolid && !inSealed) return;
+      if (reach.at(o.x, o.z) && !inSealed) return;
+      const q = reach.nearest(o.x, o.z) ?? start;
+      o.x = q.x;
+      o.z = q.z;
+      if (o.px !== undefined) o.px = q.x;
+      if (o.pz !== undefined) o.pz = q.z;
+    };
+    const p = this.state.player;
+    const ox = p.x;
+    const oz = p.z;
+    fix(p);
+    if (p.x !== ox || p.z !== oz) p.vx = p.vz = 0;
+    for (const id in this.state.helpers) fix(this.state.helpers[id]);
   }
 
   // ------------------------------------------------------------------ queries
@@ -250,8 +284,10 @@ export class Sim {
     return this.state.pads[id]?.level ?? 0;
   }
 
+  /** An area opened (its frost wall fell): the solid set and the nav map change. */
   invalidateRects(): void {
     this.rectCache = null;
+    this.solidCache = null;
   }
 
   /** Total fuel as 0..1 of the Hearth's capacity. */
@@ -276,7 +312,8 @@ export class Sim {
       else out.push({ kind: 'box', x, z, hw: sol.hw, hd: sol.hd });
     };
     for (const d of this.data.stations) {
-      if (!this.isActive(d.id)) continue;
+      // A counter always fills its gap in the yard wall (built or not): it is part of the wall.
+      if (!this.isActive(d.id) && d.type !== 'counter') continue;
       if (d.type === 'node') continue; // nodes handled separately (they fall)
       add(d.x, d.z, d.solid);
     }
@@ -284,8 +321,22 @@ export class Sim {
       if (d.unlockedBy && !this.state.unlocked[d.id]) continue;
       add(d.x, d.z, d.solid);
     }
-    // Yard palisades/fences (gaps cut out).
+    // Yard palisades/fences (gaps cut out) and solid natural edges (the valley's tree line, rock rims, ice shelf).
     for (const w of wallSolids(this.data.dressing ?? [])) out.push({ kind: 'box', ...w });
+    // Frost walls: a block of ice plugging each closed yard's gateway (the only thing that keeps it closed).
+    for (const w of this.data.walls) {
+      if (this.state.areasOpen[w.area]) continue;
+      for (let k = 1; k < w.points.length; k++) {
+        const a = w.points[k - 1];
+        const b = w.points[k];
+        const ax = Math.abs(b.x - a.x) >= Math.abs(b.z - a.z);
+        out.push({
+          kind: 'box', x: (a.x + b.x) / 2, z: (a.z + b.z) / 2,
+          hw: ax ? Math.abs(b.x - a.x) / 2 + 0.2 : FROST_SOLID_HALF,
+          hd: ax ? FROST_SOLID_HALF : Math.abs(b.z - a.z) / 2 + 0.2,
+        });
+      }
+    }
     const tents = this.data.camp.tentSpots;
     for (let i = 0; i < Math.min(this.state.tents, tents.length); i++) {
       out.push({ kind: 'circle', x: tents[i].x, z: tents[i].z, r: 0.85 });
@@ -339,6 +390,7 @@ export class Sim {
     return this.grid.get(cellKey(Math.floor(x / SOLID_CELL), Math.floor(z / SOLID_CELL))) ?? NO_SOLIDS;
   }
 
+  /** Metadata only (debug view, "which area"): open areas' rects. Nothing confines movement or navigation by them. */
   walkRects(): Rect[] {
     if (this.rectCache) return this.rectCache;
     const out: Rect[] = [];
@@ -355,49 +407,20 @@ export class Sim {
     return computeGuide(this);
   }
 
-  /** Next waypoint from the player towards (x,z) through open areas (for the arrow and the bot). */
+  /** The nav map: a grid over the valley derived from the current solid set only (rebuilt when it changes). */
+  navGrid(): NavGrid {
+    const solidsNow = this.solids();
+    if (!this.nav || this.navSolids !== solidsNow) {
+      this.nav = new NavGrid(valleyBounds(), solidsNow, this.data.balance.playerRadius);
+      this.navSolids = solidsNow;
+    }
+    return this.nav;
+  }
+
+  /** Next waypoint from the player towards (x,z) around every solid (for the arrow and the bot). */
   navFromPlayer(x: number, z: number): { x: number; z: number } {
     const p = this.state.player;
-    const rects = this.walkRects();
-    const solidsNow = this.solids();
-    if (!this.nav || this.navSolids !== solidsNow || this.navRects !== rects) {
-      this.nav = new NavGrid(rects, solidsNow, this.data.balance.playerRadius);
-      this.navSolids = solidsNow;
-      this.navRects = rects;
-    }
-    const g = this.nav.next(p.x, p.z, x, z);
-    if (g) return g;
-    const w = navNext(rects, p.x, p.z, x, z);
-    if (w.x === x && w.z === z) return w;
-    // The portal waypoint may sit inside a tent or prop: slide it to the nearest free point still inside the portal.
-    const r = this.data.balance.playerRadius;
-    const solids = this.allSolids();
-    const free = (qx: number, qz: number) => {
-      let n = 0;
-      for (const rc of rects) if (qx >= rc.x0 + r && qx <= rc.x1 - r && qz >= rc.z0 + r && qz <= rc.z1 - r) n++;
-      if (n < 2) return false;
-      const q = { x: qx, z: qz };
-      pushOut(q, r + 0.1, solids);
-      return Math.abs(q.x - qx) + Math.abs(q.z - qz) < 1e-6;
-    };
-    if (free(w.x, w.z)) return w;
-    for (let rad = 0.3; rad <= 4.5; rad += 0.3) {
-      let best: { x: number; z: number } | null = null;
-      let bd = Infinity;
-      for (let k = 0; k < 16; k++) {
-        const a = (k / 16) * Math.PI * 2;
-        const qx = w.x + Math.cos(a) * rad;
-        const qz = w.z + Math.sin(a) * rad;
-        if (!free(qx, qz)) continue;
-        const d = Math.hypot(qx - p.x, qz - p.z) + Math.hypot(x - qx, z - qz);
-        if (d < bd) {
-          bd = d;
-          best = { x: qx, z: qz };
-        }
-      }
-      if (best) return best;
-    }
-    return w;
+    return this.navGrid().next(p.x, p.z, x, z) ?? { x, z };
   }
 
   questProgress(): QuestProgress {
@@ -547,7 +570,7 @@ export class Sim {
     if (p.vx !== 0 || p.vz !== 0) {
       const ox = p.x;
       const oz = p.z;
-      moveCircle(p, p.vx * dt, p.vz * dt, b.playerRadius, this.solidsNear(p.x, p.z), this.walkRects());
+      moveCircle(p, p.vx * dt, p.vz * dt, b.playerRadius, this.solidsNear(p.x, p.z));
       skateBounce(this, p.vx * dt, p.vz * dt, p.x - ox, p.z - oz);
       if (Math.hypot(tx, tz) > 0.3) p.facing = Math.atan2(p.vx, p.vz);
     }
@@ -969,7 +992,7 @@ export class Sim {
     for (const a of this.data.areas) {
       if (a.hearth <= level && !s.areasOpen[a.id]) {
         s.areasOpen[a.id] = true;
-        this.rectCache = null;
+        this.invalidateRects();
         this.emit({ type: 'areaOpen', area: a.id });
       }
     }
@@ -1256,6 +1279,17 @@ const SOLID_REACH = 6.5;
 const NO_SOLIDS: Solid[] = [];
 const NO_HELPERS: HelperDef[] = [];
 const cellKey = (i: number, j: number) => (i + 4096) * 8192 + (j + 4096);
+
+/** Bounding box of the valley's outer barrier (the nav map's extent). */
+let boundsCache: Rect | null = null;
+function valleyBounds(): Rect {
+  if (!boundsCache) {
+    const xs = OUTER_BARRIER.map((q) => q[0]);
+    const zs = OUTER_BARRIER.map((q) => q[1]);
+    boundsCache = { x0: Math.min(...xs) - 1, x1: Math.max(...xs) + 1, z0: Math.min(...zs) - 1, z1: Math.max(...zs) + 1 };
+  }
+  return boundsCache;
+}
 
 export function sumCounts(c: Partial<Record<ItemKind, number>> | undefined): number {
   let n = 0;

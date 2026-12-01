@@ -3,12 +3,12 @@
 // camp's tent plots are packed into the free camp ground and the procedural forest is grown around
 // the final shapes.
 
-import type { AreaDressing } from './dressing';
+import { OUTER_BARRIER, type AreaDressing, type XZ } from './dressing';
 import { FOOTPRINT, FROST_WALL_HALF, segDist } from './declutter';
 import type { AreaId, CounterDef, DecorDef, GameData, Rect, StationDef, Vec2 } from './types';
 
 /** Current world-layout revision (see GameData.layoutRev). 2 = compact yards, 3 = village camp. */
-export const LAYOUT_REV = 5;
+export const LAYOUT_REV = 6;
 
 /** World offset of each area's authored coordinates. */
 export const AREA_OFFSET: Record<AreaId, Vec2> = {
@@ -197,6 +197,18 @@ function lrng(seed: number) {
 }
 
 /** The procedural forest around the final play space (never on it, its walls, queues or walk-in lanes). */
+/** Point in a closed polygon, or within `margin` of its outline. */
+export function insidePoly(x: number, z: number, poly: readonly XZ[], margin = 0): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i];
+    const [xj, zj] = poly[j];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+    if (margin > 0 && segDist(x, z, { x: xi, z: zi }, { x: xj, z: zj }) < margin) return true;
+  }
+  return inside;
+}
+
 export function growForest(d: GameData, lanes: Rect[]): DecorDef[] {
   const yard = d.areas.find((a) => a.id === 'kettleYard')!.rects[0];
   const near = (x: number, z: number, m: number): boolean => {
@@ -209,11 +221,17 @@ export function growForest(d: GameData, lanes: Rect[]): DecorDef[] {
   const out: DecorDef[] = [];
   const r = lrng(99);
   let i = 0;
-  for (let z = -70; z <= 52; z += 2.6) {
-    for (let x = -46; x <= 46; x += 2.6) {
+  for (let z = -98; z <= 54; z += 2.6) {
+    for (let x = -60; x <= 68; x += 2.6) {
       const px = x + (r() - 0.5) * 2;
       const pz = z + (r() - 0.5) * 2;
       if (near(px, pz, 1.6)) continue;
+      // Inside the valley's outer barrier the ground is open snow (only flat drifts); the forest stands beyond it.
+      const inside = insidePoly(px, pz, OUTER_BARRIER, 1.2);
+      if (inside) {
+        if (r() < 0.12) out.push({ id: `tree${i++}`, area: 'camp', model: 'snowDrift', x: px, z: pz, rot: r() * 6.28, scale: 0.8 + r() * 0.6, seed: i });
+        continue;
+      }
       if (d.walls.some((w) => w.points.some((_, k) => k + 1 < w.points.length && segDist(px, pz, w.points[k], w.points[k + 1]) < FROST_WALL_HALF + 1.6))) continue;
       // Keep the camera side (south of the play space) clear so trees never hide the action.
       if ((near(px, pz - 9, 0) || near(px, pz - 15, 0)) && pz > -14) continue;

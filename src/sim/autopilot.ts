@@ -1,7 +1,7 @@
 // Autopilot "brain": plays the game through the public sim API only (guide(), state, setMove()).
 // Used by the headless bot test and by ?autoplay=1 in the browser.
 
-import { inRects, steer } from './collision';
+import { steer } from './collision';
 import type { Sim } from './sim';
 
 export class Autopilot {
@@ -52,9 +52,8 @@ export class Autopilot {
     }
     const r = sim.data.balance.playerRadius;
     let dir = steer(p, w.x, w.z, r, avoid, this.sideT > 0 ? -this.side : this.side);
-    // Avoidance must not push us into the edge of the walkable space, and is dropped while unsticking.
-    const rects = sim.walkRects();
-    if (this.plainT > 0 || !inRects(p.x + dir.x * 0.7, p.z + dir.z * 0.7, r, rects)) {
+    // Avoidance must not push us into a wall or prop (off the nav map), and is dropped while unsticking.
+    if (this.plainT > 0 || !sim.navGrid().isFree(p.x + dir.x * 0.7, p.z + dir.z * 0.7)) {
       const l = Math.hypot(w.x - p.x, w.z - p.z) || 1;
       dir = { x: (w.x - p.x) / l, z: (w.z - p.z) / l };
     }

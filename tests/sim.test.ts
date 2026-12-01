@@ -72,7 +72,13 @@ describe('collision', () => {
     tp(sim, -17, 0);
     sim.setMove(-1, 0);
     sim.advance(3);
-    expect(sim.state.player.x).toBeGreaterThan(-19.5); // camp edge (Pinewood still closed)
+    // The Pinewood frost wall plugs its gateway (x -21.8): the player stops at the ice.
+    expect(sim.state.player.x).toBeGreaterThan(-21.8);
+    expect(sim.state.player.x).toBeLessThan(-21.8 + 0.8 + 0.45 + 0.05);
+    // Once Pinewood opens, the ice is gone and the gateway leads into the yard.
+    sim.setHearth(2);
+    sim.advance(2);
+    expect(sim.state.player.x).toBeLessThan(-23);
   });
 });
 

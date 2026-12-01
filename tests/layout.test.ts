@@ -2,8 +2,9 @@
 // palisade, on a conveyor or a walk lane, or hidden behind a tall building from the fixed camera.
 // Footprints here are VISUAL radii (how big the model looks), not collision solids.
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ALL_MECHANICS, FLAT_DECOR, FOOTPRINT, FROST_WALL_HALF, GAME_DATA, NATURAL_DECOR, PROP_SOLID, TOLERANCE, segDist, tentLevel, wallGoneBy, wallSolids, withMechanics } from '../src/data';
+import { ALL_MECHANICS, FLAT_DECOR, FOOTPRINT, FROST_SOLID_HALF, GAME_DATA, NATURAL_DECOR, PROP_SOLID, TOLERANCE, segDist, tentLevel, wallGoneBy, wallSolids, withMechanics } from '../src/data';
 import type { CounterDef, GameData, Vec2 } from '../src/data';
+import { Sim } from '../src/sim';
 
 /** The configuration under audit (both the shipped one, mechanics off, and every mechanic on). */
 let D: GameData = GAME_DATA;
@@ -59,14 +60,12 @@ export function findProblems(): string[] {
       if (pen > TOL) bad.push(`${a.kind}:${a.id} x ${b.kind}:${b.id} overlap ${pen.toFixed(2)} m at ${at(a)}`);
     }
   }
-  // 2. Frost walls: built things keep 2 m clear of the wall section (natural scatter just stays out of it).
+  // 2. Frost walls (the ice plugging a closed gateway): nothing stands in the ice block.
   for (const w of D.walls) {
     for (const t of all) {
-      // A late tent plot (needed only once this wall has melted) just keeps clear of the ice itself.
-      const late = t.kind === 'tent' && wallGoneBy(D, w.area, tentLevel(D, Number(t.id.slice(4))));
       for (let k = 0; k + 1 < w.points.length; k++) {
         const d = segDist(t.x, t.z, w.points[k], w.points[k + 1]);
-        const pen = t.r + (t.natural ? FROST_WALL_HALF : FROST_WALL_HALF + (late ? 0.3 : 2.0)) - d;
+        const pen = t.r + FROST_SOLID_HALF + 0.2 - d;
         if (pen > TOL) {
           bad.push(`frostWall:${w.id} x ${t.kind}:${t.id} overlap ${pen.toFixed(2)} m at ${at(t)}`);
           break;
@@ -164,38 +163,29 @@ export function findProblems(): string[] {
   return bad;
 }
 
-/** Every metre of the walkable world's outline is a wall/fence, a frost wall, a counter in its gap, a gate
- * corridor (into another area) or a declared natural edge: no invisible walls. */
-export function bareEdges(): string[] {
-  const rects = D.areas.flatMap((a) => a.rects);
-  const inside = (x: number, z: number, m: number) => rects.some((r) => x > r.x0 + m && x < r.x1 - m && z > r.z0 + m && z < r.z1 - m);
-  const solids = wallSolids(D.dressing);
-  const counters = D.stations.filter((s) => s.type === 'counter');
-  const lines: { a: Vec2; b: Vec2; tol: number }[] = [];
-  for (const w of D.walls) for (let k = 0; k + 1 < w.points.length; k++) lines.push({ a: w.points[k], b: w.points[k + 1], tol: 1.0 });
-  for (const a of D.dressing) for (const e of a.edges ?? []) {
-    for (let k = 0; k + 1 < e.points.length; k++) lines.push({ a: { x: e.points[k][0], z: e.points[k][1] }, b: { x: e.points[k + 1][0], z: e.points[k + 1][1] }, tol: 0.6 });
-  }
-  const bad: string[] = [];
-  for (const r of rects) {
-    const edge: [number, number, number, number][] = [[r.x0, r.z0, r.x1, r.z0], [r.x1, r.z0, r.x1, r.z1], [r.x1, r.z1, r.x0, r.z1], [r.x0, r.z1, r.x0, r.z0]];
-    for (const [ax, az, bx, bz] of edge) {
-      const n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 0.5));
-      for (let k = 0; k <= n; k++) {
-        const x = ax + ((bx - ax) * k) / n;
-        const z = az + ((bz - az) * k) / n;
-        // Interior (shared with another rect: a gate or an overlap) is not an outline.
-        const ox = (bz - az) !== 0 ? 0.3 : 0;
-        const oz = (bx - ax) !== 0 ? 0.3 : 0;
-        if (inside(x + ox, z + oz, 0) && inside(x - ox, z - oz, 0)) continue;
-        if (solids.some((s) => Math.max(Math.abs(x - s.x) - s.hw, 0) ** 2 + Math.max(Math.abs(z - s.z) - s.hd, 0) ** 2 < 0.6 * 0.6)) continue;
-        if (lines.some((l) => segDist(x, z, l.a, l.b) < l.tol)) continue;
-        if (counters.some((c) => Math.hypot(c.x - x, c.z - z) < 1.8)) continue;
-        bad.push(`bare edge at (${x.toFixed(1)}, ${z.toFixed(1)})`);
-      }
-    }
-  }
-  return bad;
+/** Solid boxes of every drawn wall, fence and solid natural edge, tagged with the polyline they belong to. */
+function drawnWallBoxes(): { x: number; z: number; hw: number; hd: number; owner: string }[] {
+  const out: { x: number; z: number; hw: number; hd: number; owner: string }[] = [];
+  D.dressing.forEach((a, ai) => {
+    a.walls.forEach((w, wi) => {
+      for (const b of wallSolids([{ ...a, walls: [w], edges: [] }])) out.push({ ...b, owner: `${a.area}:wall${ai}.${wi}` });
+    });
+    (a.edges ?? []).forEach((e, ei) => {
+      for (const b of wallSolids([{ ...a, walls: [], edges: [e] }])) out.push({ ...b, owner: `${a.area}:edge${ai}.${ei}` });
+    });
+  });
+  return out;
+}
+const boxDist = (x: number, z: number, b: { x: number; z: number; hw: number; hd: number }) =>
+  Math.hypot(Math.max(Math.abs(x - b.x) - b.hw, 0), Math.max(Math.abs(z - b.z) - b.hd, 0));
+
+/** Sample points inside an area's main rect (1.5 m in from its edges), skipping solids. */
+function samples(sim: Sim, area: string): Vec2[] {
+  const r = D.areas.find((a) => a.id === area)!.rects[0];
+  const nav = sim.navGrid();
+  const out: Vec2[] = [];
+  for (let x = r.x0 + 1.5; x <= r.x1 - 1.5; x += 1.0) for (let z = r.z0 + 1.5; z <= r.z1 - 1.5; z += 1.0) if (nav.isFree(x, z)) out.push({ x, z });
+  return out;
 }
 
 const CONFIGS: [string, GameData][] = [
@@ -206,10 +196,100 @@ for (const [name, data] of CONFIGS) describe(`world layout: ${name}`, () => {
   beforeAll(() => {
     D = data;
   });
-  it('every edge of the walkable world is drawn (no invisible walls); every gate has an arch and a path', () => {
-    const bare = bareEdges();
-    if (bare.length) (globalThis as any).process?.stdout?.write?.(`BARE ${bare.length}\n${bare.slice(0, 60).join('\n')}\nEND\n`);
-    expect(bare).toEqual([]);
+  it('walls are the only blockers: closed yards are sealed by their frost walls, the valley by its barrier', () => {
+    const sim = new Sim(D, { seed: 1 });
+    const start = D.playerStart;
+    const levels = [...new Set(D.areas.map((a) => a.hearth))].sort((a, b) => a - b);
+    for (const level of levels) {
+      sim.setHearth(level);
+      const reach = sim.navGrid().reach(start.x, start.z);
+      expect(reach.escaped, `level ${level}: the world leaks past the outer barrier`).toBe(false);
+      for (const a of D.areas) {
+        const pts = samples(sim, a.id);
+        const n = pts.filter((q) => reach.at(q.x, q.z)).length;
+        if (a.hearth <= level) expect(n / Math.max(1, pts.length), `level ${level}: ${a.id} open and reachable`).toBeGreaterThan(0.85);
+        else expect(n, `level ${level}: ${a.id} still sealed`).toBe(0);
+      }
+    }
+  });
+
+  it('every wall end meets another solid, a frost wall, a counter or a gateway post; no narrow openings', () => {
+    const boxes = drawnWallBoxes();
+    const counters = D.stations.filter((st) => st.type === 'counter') as CounterDef[];
+    const posts = D.gates.flatMap((g) => [g.a, g.b]);
+    const bad: string[] = [];
+    const ends: { x: number; z: number; owner: string }[] = [];
+    D.dressing.forEach((a, ai) => {
+      a.walls.forEach((w, wi) => {
+        for (const q of [w.points[0], w.points[w.points.length - 1]]) ends.push({ x: q[0], z: q[1], owner: `${a.area}:wall${ai}.${wi}` });
+      });
+      (a.edges ?? []).forEach((e, ei) => {
+        const closed = e.points.length > 2 && e.points[0][0] === e.points[e.points.length - 1][0] && e.points[0][1] === e.points[e.points.length - 1][1];
+        if (!closed) for (const q of [e.points[0], e.points[e.points.length - 1]]) ends.push({ x: q[0], z: q[1], owner: `${a.area}:edge${ai}.${ei}` });
+      });
+    });
+    for (const e of ends) {
+      const ok =
+        boxes.some((b) => b.owner !== e.owner && boxDist(e.x, e.z, b) < 0.5) ||
+        D.walls.some((w) => w.points.some((q, k) => k > 0 && segDist(e.x, e.z, w.points[k - 1], q) < 0.5)) ||
+        counters.some((c) => Math.hypot(c.x - e.x, c.z - e.z) < 1.8) ||
+        posts.some((q) => Math.hypot(q.x - e.x, q.z - e.z) < 0.5);
+      if (!ok) bad.push(`dangling ${e.owner} end at (${e.x.toFixed(1)}, ${e.z.toFixed(1)})`);
+    }
+    // No opening between two different walls narrower than the player can pass (counter gaps are filled).
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i];
+        const b = boxes[j];
+        if (a.owner === b.owner) continue;
+        const gx = Math.max(Math.abs(a.x - b.x) - a.hw - b.hw, 0);
+        const gz = Math.max(Math.abs(a.z - b.z) - a.hd - b.hd, 0);
+        const gap = Math.hypot(gx, gz);
+        if (gap > 0.05 && gap < 1.2) {
+          const mx = (a.x + b.x) / 2;
+          const mz = (a.z + b.z) / 2;
+          if (!counters.some((c) => Math.hypot(c.x - mx, c.z - mz) < 2.0)) bad.push(`narrow ${gap.toFixed(2)} m gap between ${a.owner} and ${b.owner} near (${mx.toFixed(1)}, ${mz.toFixed(1)})`);
+        }
+      }
+    }
+    // Drawn = solid: every natural edge blocks (no drawn-only boundaries); every frost wall spans a gateway.
+    for (const a of D.dressing) for (const e of a.edges ?? []) if (!e.solid) bad.push(`${a.area} ${e.kind} edge is drawn but not solid`);
+    for (const w of D.walls) {
+      const g = D.gates.find((x) => x.area === w.area);
+      if (!g || Math.hypot(g.a.x - w.points[0].x, g.a.z - w.points[0].z) > 0.01) bad.push(`frost wall ${w.id} does not plug its gateway`);
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('every station, pad and node can be reached on the nav map once its area is open', () => {
+    const sim = new Sim(D, { seed: 1 });
+    sim.setHearth(Math.max(...D.areas.map((a) => a.hearth)));
+    for (const p of D.pads) if (!p.group) sim.completePad(p.id);
+    const reach = sim.navGrid().reach(D.playerStart.x, D.playerStart.z);
+    const bad: string[] = [];
+    const ring = (x: number, z: number, r0: number, r1: number) => {
+      for (let rr = r0; rr <= r1; rr += 0.25) {
+        for (let k = 0; k < 24; k++) {
+          const a = (k / 24) * Math.PI * 2;
+          if (reach.at(x + Math.cos(a) * rr, z + Math.sin(a) * rr)) return true;
+        }
+      }
+      return false;
+    };
+    for (const st of D.stations) if (!ring(st.x, st.z, 0.3, st.reach - 0.1)) bad.push(`station ${st.id} unreachable`);
+    // Pads are stood on before their building exists.
+    const bare = new Sim(D, { seed: 1 });
+    bare.setHearth(Math.max(...D.areas.map((a) => a.hearth)));
+    const r2 = bare.navGrid().reach(D.playerStart.x, D.playerStart.z);
+    for (const p of D.pads) {
+      let ok = false;
+      for (let k = 0; k < 12 && !ok; k++) ok = r2.at(p.x + Math.cos(k) * 0.6, p.z + Math.sin(k) * 0.6) || r2.at(p.x, p.z);
+      if (!ok) bad.push(`pad ${p.id} unreachable`);
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('every gate has an arch and a path', () => {
     for (const a of D.areas) {
       if (a.id === 'camp' || a.id === 'beaconPeak' || a.id === 'kettleYard') continue;
       const gate = a.rects[1];

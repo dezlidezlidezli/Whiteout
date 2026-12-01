@@ -49,14 +49,16 @@ export function inRects(x: number, z: number, r: number, rects: readonly Rect[])
   return false;
 }
 
-/** Move a circle by (dx,dz) against solids, constrained to the walkable rect union. */
-export function moveCircle(p: P2, dx: number, dz: number, r: number, solids: readonly Solid[], rects: readonly Rect[]): void {
+/** Move a circle by (dx,dz) against solids. Only drawn solids block (walls, props, frost walls, solid edges);
+ * `rects`, if given, additionally confine it (tests only). */
+export function moveCircle(p: P2, dx: number, dz: number, r: number, solids: readonly Solid[], rects?: readonly Rect[]): void {
   const ox = p.x;
   const oz = p.z;
+  const ok = (x: number, z: number) => !rects || inRects(x, z, r, rects);
   const tryPos = (nx: number, nz: number): boolean => {
     const q = { x: nx, z: nz };
     pushOut(q, r, solids);
-    if (inRects(q.x, q.z, r, rects)) {
+    if (ok(q.x, q.z)) {
       p.x = q.x;
       p.z = q.z;
       return true;
@@ -81,7 +83,7 @@ export function moveCircle(p: P2, dx: number, dz: number, r: number, solids: rea
         const s = Math.sin(ang);
         const q = { x: ox + dx * c - dz * s, z: oz + dx * s + dz * c };
         pushOut(q, r, solids);
-        if (!inRects(q.x, q.z, r, rects)) continue;
+        if (!ok(q.x, q.z)) continue;
         const g = ((q.x - ox) * dx + (q.z - oz) * dz) / len;
         const sc = score(q.x, q.z, g);
         if (sc > best.s + 1e-6) best = { x: q.x, z: q.z, s: sc };
@@ -96,7 +98,7 @@ export function moveCircle(p: P2, dx: number, dz: number, r: number, solids: rea
   // Stuck (e.g. a building appeared on top of us): nudge out but stay inside the walkable space.
   const q = { x: ox, z: oz };
   pushOut(q, r, solids);
-  if (inRects(q.x, q.z, r, rects)) {
+  if (ok(q.x, q.z)) {
     p.x = q.x;
     p.z = q.z;
   }

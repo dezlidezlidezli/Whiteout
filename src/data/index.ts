@@ -9,15 +9,15 @@ import { growForest, LAYOUT_REV, packTents, placeAreas } from './layout';
 export { tentLevel, wallGoneBy } from './layout';
 import { ALL_MECHANICS, NO_MECHANICS, SHIPPED_MECHANICS, withMechanics } from './mechflags';
 import type { GameData } from './types';
-import { AREAS, CAMP, DECOR, HELPERS, LINKS, PADS, PLAYER_START, STATIONS, WALLS } from './world';
+import { AREAS, CAMP, DECOR, GATES, HELPERS, LINKS, PADS, PLAYER_START, STATIONS, WALLS } from './world';
 
 export * from './types';
-export { applyPropSolids, declutter, FLAT_DECOR, PROP_SOLID, FOOTPRINT, FROST_WALL_HALF, NATURAL_DECOR, TOLERANCE, segDist } from './declutter';
+export { applyPropSolids, declutter, FLAT_DECOR, PROP_SOLID, FOOTPRINT, FROST_SOLID_HALF, FROST_WALL_HALF, NATURAL_DECOR, TOLERANCE, segDist } from './declutter';
 export { ITEM_KINDS, ITEMS, RECIPES } from './items';
 export { ORDER_BOARD } from './late';
 export { MECH } from './mechanics';
 export type { MechDef } from './mechanics';
-export { DRESSING, wallSolids } from './dressing';
+export { DRESSING, EDGE_HALF, OUTER_BARRIER, wallSolids } from './dressing';
 export { ALL_MECHANICS, anchorQuest, fullDataOf, MECHANIC_IDS, NO_MECHANICS, SHIPPED_MECHANICS, withMechanics } from './mechflags';
 export type { MechanicId } from './mechflags';
 export type { AreaDressing, FloorType, XZ } from './dressing';
@@ -31,6 +31,7 @@ const AUTHORED: GameData = {
   balance: BALANCE,
   areas: AREAS,
   walls: WALLS,
+  gates: GATES,
   stations: [...STATIONS, ...LATE_STATIONS, ...mechStations()],
   decor: [...DECOR, ...LATE_DECOR, ...mechDecor()],
   pads: [...PADS, ...LATE_PADS],
