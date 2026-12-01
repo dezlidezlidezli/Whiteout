@@ -26,6 +26,11 @@ export class CameraRig {
   /** 0..1 how fast the player is gliding on ice (skating): more look-ahead and a little pull-back. */
   glideWant = 0;
   private glide = 0;
+  /** Opening framing: while set, the view centres on this point (the yard's stations) instead of the player. */
+  frameAt: { x: number; z: number } | null = null;
+  private frameW = 0;
+  private frameX = 0;
+  private frameZ = 0;
   private titleT = 0;
   private gamePos = new THREE.Vector3();
   private gameLook = new THREE.Vector3();
@@ -79,6 +84,11 @@ export class CameraRig {
   }
 
   snap(x: number, z: number): void {
+    if (this.frameAt) {
+      x = this.frameAt.x;
+      z = this.frameAt.z;
+      this.frameW = 1;
+    }
     this.target.set(x, 0, z);
     this.look.copy(this.target);
   }
@@ -96,8 +106,13 @@ export class CameraRig {
     const ahead = 0.32 + 0.2 * this.glide;
     const ax = px + this.vx * ahead;
     const az = pz + this.vz * ahead + this.bias + this.safe;
-    let tx = ax;
-    let tz = az;
+    if (this.frameAt) {
+      this.frameX = this.frameAt.x;
+      this.frameZ = this.frameAt.z;
+    }
+    this.frameW += ((this.frameAt ? 1 : 0) - this.frameW) * (1 - Math.exp(-dt * (this.frameAt ? 6 : 1.8)));
+    let tx = ax + (this.frameX - ax) * this.frameW;
+    let tz = az + (this.frameZ - az) * this.frameW;
     if (this.pan) {
       this.pan.t += dt;
       const p = this.pan;

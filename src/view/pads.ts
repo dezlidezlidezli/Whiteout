@@ -150,9 +150,32 @@ class PadLabel {
     const W = this.canvas.width;
     const H = this.canvas.height;
     c.clearRect(0, 0, W, H);
+    // The name is never squeezed: shrink a little, then wrap onto two lines.
+    const maxW = W - 52;
+    let fs = 28;
+    let lines = [title];
+    const fontOf = (n: number) => `800 ${n}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+    c.font = fontOf(fs);
+    while (fs > 22 && c.measureText(title).width > maxW) c.font = fontOf(--fs);
+    if (c.measureText(title).width > maxW) {
+      fs = 25;
+      c.font = fontOf(fs);
+      const words = title.split(' ');
+      let best = 1;
+      let bestW = Infinity;
+      for (let k = 1; k < words.length; k++) {
+        const w = Math.max(c.measureText(words.slice(0, k).join(' ')).width, c.measureText(words.slice(k).join(' ')).width);
+        if (w < bestW) {
+          bestW = w;
+          best = k;
+        }
+      }
+      lines = [words.slice(0, best).join(' '), words.slice(best).join(' ')];
+    }
+    const extra = lines.length > 1 ? 28 : 0;
     // Bubble.
     const rows = (embers > 0 || lockedPop > 0 ? 1 : 0) + (mats.length ? 1 : 0);
-    const bh = 50 + rows * 62;
+    const bh = 50 + rows * 62 + extra;
     const by = H - bh - 6;
     c.fillStyle = 'rgba(22,30,52,0.82)';
     c.beginPath();
@@ -166,10 +189,11 @@ class PadLabel {
     // The cost is the most legible thing on a pad; the name sits small underneath.
     let y = by + 36;
     if (lockedPop > 0) {
-      drawPerson(c, W / 2 - 78, y, 24, '#c9d6ea');
       c.fillStyle = '#c9d6ea';
       c.font = '900 48px system-ui, -apple-system, sans-serif';
-      c.fillText(`needs ${lockedPop}`, W / 2 + 22, y + 2);
+      const tw = c.measureText(`needs ${lockedPop}`).width;
+      drawPerson(c, W / 2 - tw / 2 - 18, y, 24, '#c9d6ea');
+      c.fillText(`needs ${lockedPop}`, W / 2 + 18, y + 2);
       y += 60;
     } else if (embers > 0) {
       c.font = '900 64px system-ui, -apple-system, sans-serif';
@@ -183,9 +207,9 @@ class PadLabel {
       y += 60;
     }
     c.fillStyle = '#fff6e6';
-    c.font = '800 28px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-    c.fillText(title, W / 2, y - 4, W - 44);
-    y += 50;
+    c.font = fontOf(fs);
+    lines.forEach((l, i) => c.fillText(l, W / 2, y - 4 - (lines.length - 1) * 14 + i * 28, W - 30));
+    y += 50 + extra / 2;
     if (mats.length) {
       const seg = (W - 40) / mats.length;
       mats.forEach(([it, have, need], i) => {

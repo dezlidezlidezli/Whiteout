@@ -87,6 +87,8 @@ export class View {
   private rescue: RescueView | null = null;
   private skate: SkateView | null = null;
   private padNote: { id: string; t: number } | null = null;
+  /** Opening framing (first seconds of a new game): frame the yard's first stations until the player sets off. */
+  private opening: { armed: boolean; x: number; z: number; t: number; fx: number; fz: number } | null = null;
   /** Visible cooking at every working processor. */
   private cooking: CookingView;
   private cookTops = new Map<string, { in: Partial<Record<ItemKind, THREE.Vector3>>; out: THREE.Vector3 }>();
@@ -269,8 +271,24 @@ export class View {
     this.lastPop = sim.state.population;
     this.radius = sim.warmRadius();
     const p = sim.state.player;
+    this.opening = sim.state.tick < 60 ? { armed: false, x: p.x, z: p.z, t: 0, fx: 0, fz: 0 } : null;
+    this.rig.frameAt = null;
     this.rig.snap(p.x, p.z - 1.2);
     this.music = null;
+  }
+
+  /** The first stations of the starting yard: stream holes, crate, kettle, counter (bounding-box centre). */
+  private openingFocus(sim: Sim): { x: number; z: number } | null {
+    const p = sim.state.player;
+    const near = this.data.stations.filter((d) => sim.isActive(d.id) && d.id !== 'hearth' && d.type !== 'shelf' && Math.hypot(d.x - p.x, d.z - p.z) < 9);
+    if (!near.length) return null;
+    let x0 = p.x, x1 = p.x, z0 = p.z, z1 = p.z;
+    for (const d of near) {
+      x0 = Math.min(x0, d.x); x1 = Math.max(x1, d.x);
+      z0 = Math.min(z0, d.z); z1 = Math.max(z1, d.z);
+    }
+    // Lean a little towards the counters' side so the first Icebound in the queue show too.
+    return { x: (x0 + x1) / 2, z: (z0 + z1) / 2 + 0.8 };
   }
 
   setTitle(on: boolean, instant = false): void {
@@ -1216,6 +1234,31 @@ export class View {
     this.fx.update(dt);
 
     // Camera, lights, weather.
+    if (this.opening) {
+      const o = this.opening;
+      if (this.title) o.armed = false;
+      else {
+        if (!o.armed) {
+          const f = this.openingFocus(sim);
+          o.armed = true;
+          o.x = p.x;
+          o.z = p.z;
+          o.t = 0;
+          if (f) {
+            o.fx = f.x;
+            o.fz = f.z;
+          } else this.opening = null;
+        }
+        if (this.opening) {
+          o.t += dt;
+          // Until the player sets off (or after 25 s), the view frames the yard instead of the player.
+          if (Math.hypot(p.x - o.x, p.z - o.z) > 1.5 || o.t > 25) {
+            this.opening = null;
+            this.rig.frameAt = null;
+          } else this.rig.frameAt = { x: o.fx, z: o.fz };
+        }
+      }
+    }
     this.rig.update(dt, px, pz, p.vx, p.vz, p.stack.length);
     const f = this.rig.focus;
     this.placeSun(f.x, f.z - 2);

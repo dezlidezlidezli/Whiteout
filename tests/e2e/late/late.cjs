@@ -115,12 +115,12 @@ function assert(cond, msg) {
       const s = window.__fk.sim;
       for (const r of [300, 320, 320]) s.emit({ type: 'orderComplete', order: 999, item: 'fish', reward: r });
     });
-    await until(() => [...document.querySelectorAll('.fk-toast')].some((t) => /3 orders complete\s+\+940/.test(t.textContent)), 12000, 'merged burst toast');
-    const lay = await page.evaluate(() => {
-      const t = [...document.querySelectorAll('.fk-toast')].find((x) => /orders complete/.test(x.textContent)).getBoundingClientRect();
-      const c = document.querySelector('.fk-orders').getBoundingClientRect();
-      return { tr: t.right, cl: c.left };
-    });
+    await until(() => {
+      const t = [...document.querySelectorAll('.fk-toast')].find((x) => /3 orders complete\s+\+940/.test(x.textContent));
+      if (t) window.__fkBurst = { tr: t.getBoundingClientRect().right, cl: document.querySelector('.fk-orders').getBoundingClientRect().left };
+      return !!t;
+    }, 12000, 'merged burst toast');
+    const lay = await page.evaluate(() => window.__fkBurst);
     assert(lay.tr <= lay.cl + 1, `burst toast "3 orders complete +940" sits clear of the tracker (${Math.round(lay.tr)} <= ${Math.round(lay.cl)})`);
     await until(() => document.querySelectorAll('.fk-ord:not(.fk-ord-done)').length === 3, 8000, 'a fresh order replaces it');
     const up = await fk(() => {

@@ -385,7 +385,7 @@ class SettingsSheet {
     this.sheet.appendChild(this.slider('Effects', vol.sfx, (v) => api.setVolumes({ sfx: v })));
     this.sheet.appendChild(this.slider('Music', vol.music, (v) => api.setVolumes({ music: v })));
 
-    this.sheet.appendChild(h('h3', '', 'Graphics'));
+    this.sheet.appendChild(h('h3', '', 'Display'));
     const seg = h('div', 'fk-seg');
     const opts: ['auto' | 0 | 1 | 2, string][] = [['auto', 'Auto'], [0, 'Smooth'], [1, 'Balanced'], [2, 'Pretty']];
     const btns: HTMLButtonElement[] = [];
@@ -400,7 +400,7 @@ class SettingsSheet {
       btns.push(b);
       seg.appendChild(b);
     }
-    const ql = h('label', '', '<span>Graphics</span>');
+    const ql = h('label', 'fk-choice', '<span>Graphics</span>');
     ql.appendChild(seg);
     this.sheet.appendChild(ql);
     const sseg = h('div', 'fk-seg');
@@ -417,7 +417,7 @@ class SettingsSheet {
       sbtns.push(b);
       sseg.appendChild(b);
     }
-    const sl = h('label', '', '<span>Snowfall</span>');
+    const sl = h('label', 'fk-choice', '<span>Snowfall</span>');
     sl.appendChild(sseg);
     this.sheet.appendChild(sl);
 

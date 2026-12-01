@@ -257,7 +257,9 @@
   left: 0;
   right: 0;
   bottom: 0;
-  max-height: calc(var(--app-height, 100dvh) - var(--fk-top) - 40px);
+  /* border-box: the padding counts inside the max height, so the sheet never pokes above the screen. */
+  box-sizing: border-box;
+  max-height: calc(var(--app-height, 100dvh) - max(var(--fk-top), 12px) - 28px);
   overflow-y: auto;
   touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
@@ -281,6 +283,10 @@
 .fk-sheet label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; font-size: 18px; margin: 10px 0; }
 .fk-sheet input[type='range'] { flex: 1; max-width: 220px; accent-color: #ffb347; height: 30px; }
 .fk-seg { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 6px; margin-left: auto; }
+/* A labelled choice row: the label on its own line, the options as one even row underneath. */
+.fk-sheet label.fk-choice { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.fk-choice .fk-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin: 0; }
+.fk-choice .fk-seg button { padding: 10px 4px; font-size: 15px; white-space: nowrap; }
 .fk-seg button, .fk-sheet .fk-act {
   pointer-events: auto;
   border: 0;

@@ -485,14 +485,16 @@ export class WorldView {
       if (w.state !== 'shatter') continue;
       w.t += dt;
       const t = Math.min(1, w.t / 0.9);
+      // Breaks the instant the solid goes: every slab lurches, tilts and sinks from the first frame (no
+      // slab ever stands intact while the gateway is already passable).
       w.pieces.forEach((p, i) => {
-        const delay = (i % 7) * 0.04;
-        const k = Math.max(0, Math.min(1, (w.t - delay) / 0.7));
-        const s = p.s * (1 + k * 0.25) * (1 - k * k);
+        const delay = (i % 3) * 0.02;
+        const k = Math.max(0.12, Math.min(1, (w.t - delay) / 0.55));
+        const s = p.s * (1 + k * 0.2) * (1 - k * k);
         w.inst.set(i, trs(_m, p.x, k * 1.2, p.z, p.rot + k * 2, Math.max(0.001, s), k * 0.6, -k * 0.4));
       });
       w.inst.commit(false);
-      if (t >= 1 && w.t > 1.3) {
+      if (t >= 1 && w.t > 0.8) {
         w.state = 'gone';
         w.inst.setVisible(false);
       }
