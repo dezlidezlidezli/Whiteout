@@ -358,7 +358,7 @@ export const LATE_PADS: PadDef[] = [
     effects: [{ type: 'hearth', level: 5 }], icon: { prop: 'hearth', level: 5 } },
 
   // ---- Beacon Peak ----
-  { id: 'pad_beacon1', area: 'beaconPeak', ...BEACON_PAD, label: 'Beacon: timber frame', cost: 2200, materials: { plank: 60 },
+  { id: 'pad_beacon1', area: 'beaconPeak', ...BEACON_PAD, label: 'Beacon: timber frame', cost: 1700, materials: { plank: 30 },
     requires: ['pad_hearth5'], effects: [{ type: 'beacon', stage: 1 }], icon: { prop: 'beacon', level: 1 } },
   { id: 'pad_peakLights', area: 'beaconPeak', x: 5.0, z: -30.6, label: 'Warm cloaks', cost: 3300, requires: ['pad_beacon1'],
     effects: [{ type: 'mod', key: 'moveSpeed', mul: 1.1 }], icon: { prop: 'brazier' } },
