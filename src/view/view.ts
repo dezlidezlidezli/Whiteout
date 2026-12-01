@@ -824,7 +824,9 @@ export class View {
       if (!pv.root.visible || !lm.visible) continue;
       n++;
       lm.getWorldPosition(v).project(cam);
-      for (const r of this.hudRects) if (v.x + 0.25 > r.x0 && v.x - 0.25 < r.x1 && v.y + 0.08 > r.y0 && v.y - 0.08 < r.y1) out.push(pv.def.id);
+      if (Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) continue;
+      const cy = v.y - 0.06;
+      for (const r of this.hudRects) if (v.x + 0.25 > r.x0 && v.x - 0.25 < r.x1 && cy + 0.09 > r.y0 && cy - 0.09 < r.y1) out.push(pv.def.id);
     }
     return { labels: n, clashes: out };
   }

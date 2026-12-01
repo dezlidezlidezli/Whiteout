@@ -342,8 +342,9 @@ export class PadVisual {
     let over = _lp.x > lim ? _lp.x - lim : _lp.x < -lim ? _lp.x + lim : 0;
     // Never under a HUD button or pill: first slide sideways a little (towards the middle), then drop the
     // label down onto its pad; if even that is covered (the pad itself is under the HUD) the label hides.
-    const hits = (cx: number, ly: number) => avoid.find((r) => !(ly - 0.1 > r.y1 || ly + 0.1 < r.y0 || cx - 0.27 > r.x1 || cx + 0.27 < r.x0));
-    let ly = _lp.y + 0.03 + lift * 0.1;
+    // The bubble is drawn in the lower part of the label plane: its centre sits a little below the anchor.
+    const hits = (cx: number, ly: number) => avoid.find((r) => !(ly - 0.11 > r.y1 + 0.01 || ly + 0.11 < r.y0 - 0.01 || cx - 0.27 > r.x1 || cx + 0.27 < r.x0));
+    let ly = _lp.y - 0.03 + lift * 0.1;
     let y = 1.55 + this.hot * 0.15 + lift;
     let r = hits(_lp.x - over, ly);
     if (r) {
@@ -355,7 +356,7 @@ export class PadVisual {
     }
     if (r) {
       _lp2.set(this.def.x, this.root.position.y + 0.65, this.def.z).project(cam);
-      ly = _lp2.y + 0.03;
+      ly = _lp2.y - 0.03;
       y = 0.6 + this.hot * 0.15;
       if (hits(_lp.x - over, ly)) {
         this.labelMesh.visible = false;
