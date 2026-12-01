@@ -42,6 +42,8 @@ interface LightView {
   pop: number;
   warm: number;
   flicker: number;
+  /** Lantern Festival: a warm beacon over a lamp still waiting to be lit. */
+  marker?: THREE.Sprite;
 }
 
 const _v = new THREE.Vector3();
@@ -123,7 +125,13 @@ export class Flame implements LatePart {
     }
     m.festivalLamps.forEach((l, i) => {
       const d = data.decor.find((x) => x.id === l.id);
-      this.lights.push(this.makeLight(l.id, 'lamp', i, 'camp', l.x, l.z, d?.model ?? 'festivalLamp', d?.rot ?? 0, d?.scale ?? 1, i));
+      const lv = this.makeLight(l.id, 'lamp', i, d?.area ?? 'camp', l.x, l.z, d?.model ?? 'festivalLamp', d?.rot ?? 0, d?.scale ?? 1, i);
+      lv.marker = glowSprite(1.6, 'rgba(255,236,190,0.95)', 'rgba(255,170,90,0.35)');
+      lv.marker.visible = false;
+      lv.marker.renderOrder = 9;
+      (lv.marker.material as THREE.SpriteMaterial).depthTest = false;
+      scene.add(lv.marker);
+      this.lights.push(lv);
     });
     // Ordinary (always-lit) braziers share the instanced group we hide: redraw them, instanced.
     const plain = data.decor.filter((d) => d.model === 'brazier' && !d.unlockedBy && !mechIds.has(d.id));
@@ -238,6 +246,7 @@ export class Flame implements LatePart {
         sfxAt(v, 'flameOut');
         _v.copy(this.held.position);
         for (let i = 0; i < 4; i++) fx.vapour('smoke', _v.x, _v.y + 0.4 + i * 0.1, _v.z);
+        hooksOf(v).float('Relight it at a lit brazier', new THREE.Vector3(p.x, 2.9, p.z), 'info');
         if (this.ctx.time - this.outToastT > 20) {
           this.outToastT = this.ctx.time;
           hooksOf(v).toast('The flame went out. Relight it at a lit brazier.', 'info');
@@ -345,6 +354,7 @@ export class Flame implements LatePart {
       }
     }
     for (; w < WARM_SPOTS; w++) this.ground.uFkWarm.value[w].z = 0;
+    this.updateFestival(t);
 
     // Wind gap streamers whip; snow skitters through the gap.
     const p = this.ctx.sim.state.player;
@@ -385,6 +395,37 @@ export class Flame implements LatePart {
     if (f.held) this.lastLevel = f.level;
 
     this.updateTrailDots(t);
+  }
+
+  /**
+   * Lantern Festival: the lamps are spread across the valley, so every lamp still to light wears a
+   * soft bobbing glow you can spot from afar; the nearest one glows brighter (the guide arrow walks you there).
+   */
+  private updateFestival(t: number): void {
+    const s = this.ctx.sim.state;
+    const on = s.orders.some((o) => (o as { festival?: boolean }).festival) && !this.ctx.view.title;
+    const p = s.player;
+    let near: LightView | null = null;
+    let nd = Infinity;
+    for (const l of this.lights) {
+      if (!l.marker) continue;
+      const want = on && !this.isLit(l);
+      l.marker.visible = want;
+      if (!want) continue;
+      const d = Math.hypot(l.x - p.x, l.z - p.z);
+      if (d < nd) {
+        nd = d;
+        near = l;
+      }
+    }
+    for (const l of this.lights) {
+      if (!l.marker?.visible) continue;
+      const k = l === near ? 1.35 : 0.9;
+      const bob = Math.sin(t * 2.4 + l.order) * 0.15;
+      l.marker.position.set(l.x + 0.33, 2.3 + bob, l.z);
+      l.marker.scale.setScalar(k * (1 + Math.sin(t * 4 + l.order) * 0.08));
+      (l.marker.material as THREE.SpriteMaterial).opacity = l === near ? 0.95 : 0.6;
+    }
   }
 
   private releaseLight(): void {
@@ -520,6 +561,7 @@ export class Flame implements LatePart {
     for (const l of this.lights) {
       l.obj.removeFromParent();
       l.dark.removeFromParent();
+      l.marker?.removeFromParent();
     }
     for (const g of this.gaps) g.obj.removeFromParent();
     this.staticBraziers?.dispose();

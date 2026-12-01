@@ -91,7 +91,7 @@ function assert(cond, msg) {
     // Gutter in a wind gap.
     const gap = await fk(() => window.__fk.sim.data.mech.windGaps[0]);
     await fk(() => (window.__fk.sim.state.flame.level = 1));
-    r = await standAt((gap.x0 + gap.x1) / 2, (gap.z0 + gap.z1) / 2, 4);
+    r = await standAt((gap.x0 + gap.x1) / 2, (gap.z0 + gap.z1) / 2, 0.8);
     assert(r.held && r.level < 0.6, `the wind gap makes it gutter (level ${r.level.toFixed(2)})`);
     await page.waitForTimeout(1200);
     await shot('flame-windgap');
@@ -165,7 +165,7 @@ function assert(cond, msg) {
       // Make sure a festival order is on the board (they are drawn at random).
       if (!s.orders.some((o) => o.festival)) {
         s.orders.pop();
-        s.orders.push({ id: s.nextOrderId++, item: 'fish', n: window.__fk.sim.data.mech.festivalLamps.length, got: 0, reward: 900, festival: true });
+        s.orders.push({ id: s.nextOrderId++, kind: 'festival', item: 'lanterns', n: window.__fk.sim.data.mech.festivalLamps.length, got: 0, reward: 900, festival: true });
       }
       s.player.stack = [];
     });
