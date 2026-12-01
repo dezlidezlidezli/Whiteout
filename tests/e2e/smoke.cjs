@@ -86,6 +86,8 @@ function assert(cond, msg) {
   // ---- drawn walls = solid walls, both ways (every 0.25 m of every wall solid is drawn; every drawn wall piece is solid)
   const fid = await fk(() => __fk.view.debugWallFidelity());
   assert(fid.solidSamples > 100 && fid.undrawn.length === 0, 'every 0.25 m of every wall solid is drawn (' + fid.solidSamples + ' samples, undrawn ' + JSON.stringify(fid.undrawn.slice(0, 8)) + ')');
+  assert(fid.hiddenYards.length === 0, 'every yard wall is shown, open or closed (' + JSON.stringify(fid.hiddenYards) + ')');
+  assert(fid.plugs > 0 && fid.edges > 100, 'gateway plugs and the solid natural edges are drawn (' + fid.plugs + ' plugs, ' + fid.edges + ' edge props)');
   assert(fid.drawnSamples > 100 && fid.unsolid.length === 0, 'every drawn wall piece stands on a solid (' + fid.drawnSamples + ' samples, unsolid ' + JSON.stringify(fid.unsolid.slice(0, 8)) + ')');
 
   // ---- joystick under real touch events

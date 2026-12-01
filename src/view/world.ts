@@ -66,7 +66,7 @@ interface WallView {
   id: string;
   area: string;
   inst: PropInstancer;
-  pieces: { x: number; z: number; rot: number; s: number }[];
+  pieces: { x: number; z: number; rot: number; s: number; w?: number }[];
   state: 'up' | 'shatter' | 'gone';
   t: number;
 }
@@ -76,6 +76,36 @@ const _v = new THREE.Vector3();
 const _m2 = new THREE.Matrix4();
 /** Harvestable trees are drawn a little smaller than decor so the player stays readable. */
 const NODE_SCALE = 0.82;
+/** Boarded-up opening for a counter not built yet: planks across the gap, two cross braces, snow on top. */
+function boardedHatch(w: number, d: number): THREE.Object3D {
+  const g = new THREE.Group();
+  g.name = 'counterHatch';
+  const wood = new THREE.MeshLambertMaterial({ color: 0x8a5a34 });
+  const dark = new THREE.MeshLambertMaterial({ color: 0x5a3a22 });
+  const snow = new THREE.MeshLambertMaterial({ color: 0xeef4fb });
+  const t = Math.min(0.24, d);
+  for (let i = 0; i < 5; i++) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.2, t), i % 2 ? wood : dark);
+    m.position.set(0, 0.12 + i * 0.22, ((i * 37) % 5) * 0.004);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    g.add(m);
+  }
+  for (const s of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.4, t + 0.1), dark);
+    post.position.set(s * (w / 2 - 0.1), 0.7, 0);
+    g.add(post);
+    const brace = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(w - 0.4, 0.8), 0.12, 0.08), dark);
+    brace.position.set(0, 0.6, s * (t / 2 + 0.04));
+    brace.rotation.z = s * Math.atan2(0.8, w - 0.4);
+    g.add(brace);
+  }
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.1, t + 0.12), snow);
+  cap.position.y = 1.2;
+  g.add(cap);
+  return g;
+}
+
 const ghostMat = new THREE.MeshStandardMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.28, emissive: 0x6aa8ff, emissiveIntensity: 0.25, depthWrite: false });
 
 export class WorldView {
@@ -91,6 +121,7 @@ export class WorldView {
   private tentDone: boolean[] = [];
   private shelfMats: { mesh: THREE.Mesh; x: number; z: number }[] = [];
   private walls: WallView[] = [];
+  private hatches: { id: string; obj: THREE.Object3D; hw: number; hd: number }[] = [];
   private beltInst = new Map<string, PropInstancer>();
   private hearthObj: THREE.Object3D | null = null;
   private hearthLevel = 0;
@@ -197,23 +228,43 @@ export class WorldView {
     this.tentInst = new PropInstancer(this.root, 'tent', { seed: 3 }, data.camp.tentSpots.length);
 
     // ---- frost walls
+    // Each plug fills its gateway exactly: tiles laid end to end from 0.2 m before a to 0.2 m past b (the
+    // sim's solid), scaled so the 4 m x 1.8 m tile depth matches the solid's 1.6 m.
     for (const w of data.walls) {
       const pieces: WallView['pieces'] = [];
       for (let i = 0; i < w.points.length - 1; i++) {
         const a = w.points[i];
         const b = w.points[i + 1];
-        const len = Math.hypot(b.x - a.x, b.z - a.z);
-        const n = Math.max(1, Math.round(len / 1.9));
+        const len = Math.hypot(b.x - a.x, b.z - a.z) + 0.4;
+        const ux = (b.x - a.x) / (len - 0.4 || 1);
+        const uz = (b.z - a.z) / (len - 0.4 || 1);
+        const n = Math.max(1, Math.round(len / 3.6));
+        const tile = len / n;
+        const sc = Math.min(1.05, Math.max(0.85, (tile * 1.06) / 4));
         const rot = Math.atan2(b.x - a.x, b.z - a.z) + Math.PI / 2;
-        for (let k = 0; k <= n; k++) {
-          const t = k / n;
-          pieces.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, rot: rot + ((k * 1.7) % 0.4) - 0.2, s: 0.9 + ((k * 0.37) % 0.35) });
+        for (let k = 0; k < n; k++) {
+          const d = -0.2 + (k + 0.5) * tile;
+          pieces.push({ x: a.x + ux * d, z: a.z + uz * d, rot: rot + (((k * 1.7) % 0.1) - 0.05), s: sc, w: tile });
         }
       }
       const inst = new PropInstancer(this.root, 'frostWall', { seed: hashId(w.id) % 5 }, pieces.length, { cast: false, receive: true });
       pieces.forEach((p, i) => inst.set(i, trs(_m, p.x, 0, p.z, p.rot, p.s)));
       inst.commit();
       this.walls.push({ id: w.id, area: w.area, inst, pieces, state: 'up', t: 0 });
+    }
+
+    // Counters are always solid (they are part of the yard wall): before one is built its gap is boarded up.
+    for (const d of data.stations) {
+      if (d.type !== 'counter' || !d.unlockedBy || !d.solid || 'r' in d.solid) continue;
+      // The solid box is axis-aligned (world dims): board across its long side.
+      const alongX = d.solid.hw >= d.solid.hd;
+      const hw = alongX ? d.solid.hw : d.solid.hd;
+      const hd = alongX ? d.solid.hd : d.solid.hw;
+      const h = boardedHatch(hw * 2, hd * 2);
+      h.position.set(d.x, 0, d.z);
+      h.rotation.y = alongX ? 0 : Math.PI / 2;
+      this.root.add(h);
+      this.hatches.push({ id: d.id, obj: h, hw, hd });
     }
 
     // Conveyors are drawn by ConveyorView (one continuous curved belt per link).
@@ -334,6 +385,10 @@ export class WorldView {
   }
 
   update(sim: Sim, time: number, dt: number): void {
+    for (const h of this.hatches) {
+      const v = this.stations.get(h.id);
+      h.obj.visible = !v || !v.shown || v.appear < 0.35;
+    }
     this.updateGhosts(sim, time);
     this.syncStages(sim);
     // Scale-in with overshoot for anything newly built.
@@ -614,6 +669,20 @@ export class WorldView {
   }
 
   /** Debug: hide every ghost preview via the given hide function (restored by the caller). */
+  /** Debug/e2e: footprints of everything drawn as a gateway/wall plug right now (frost walls standing, hatches showing). */
+  debugPlugs(): { kind: 'frost' | 'hatch'; id: string; x: number; z: number; rot: number; hw: number; hd: number }[] {
+    const out: { kind: 'frost' | 'hatch'; id: string; x: number; z: number; rot: number; hw: number; hd: number }[] = [];
+    for (const w of this.walls) {
+      if (w.state !== 'up') continue;
+      for (const p of w.pieces) out.push({ kind: 'frost', id: w.id, x: p.x, z: p.z, rot: p.rot, hw: (4 * p.s) / 2, hd: (1.8 * p.s) / 2 });
+    }
+    for (const h of this.hatches) {
+      if (!h.obj.visible) continue;
+      out.push({ kind: 'hatch', id: h.id, x: h.obj.position.x, z: h.obj.position.z, rot: h.obj.rotation.y, hw: h.hw, hd: h.hd });
+    }
+    return out;
+  }
+
   hideGhosts(hide: (o: THREE.Object3D) => void): void {
     for (const v of this.stations.values()) if (v.ghost) hide(v.ghost);
     for (const v of this.decor.values()) if (v.ghost) hide(v.ghost);

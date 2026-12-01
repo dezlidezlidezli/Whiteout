@@ -67,7 +67,6 @@ interface Slot {
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
 const _c = new THREE.Vector3();
-const _o = new THREE.Vector3();
 
 function glowTexture(): THREE.Texture {
   const c = document.createElement('canvas');

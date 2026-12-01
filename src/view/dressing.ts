@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { GameData } from '../data';
+import { OUTER_BARRIER, type GameData } from '../data';
 import type { Sim } from '../sim';
 import type { GroundUniforms } from './ground';
 import { SnowMask, type MaskShape } from './snowmask';
@@ -114,29 +114,85 @@ const EDGE_KIT: Record<string, { props: string[]; step: number; jitter: number; 
   iceShelf: { props: ['iceShards', 'snowBank', 'iceShards'], step: 2.2, jitter: 0.3, along: true },
 };
 
-function edgeRun(kind: string, points: XZ[], rand: () => number): THREE.Object3D[] {
-  const kit = EDGE_KIT[kind] ?? EDGE_KIT.snowBank;
-  const out: THREE.Object3D[] = [];
+/** The valley inside its outer barrier (scatter fills the open snow between the yards). */
+const OB = OUTER_BARRIER.reduce((m, [x, z]) => ({ x0: Math.min(m.x0, x), x1: Math.max(m.x1, x), z0: Math.min(m.z0, z), z1: Math.max(m.z1, z) }), { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity });
+function inBarrier(x: number, z: number): boolean {
+  let inside = false;
+  const p = OUTER_BARRIER;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    if ((p[i][1] > z) !== (p[j][1] > z) && x < ((p[j][0] - p[i][0]) * (z - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) inside = !inside;
+  }
+  return inside && Math.min(...p.map((q, i) => (i ? segDist(x, z, p[i - 1], q) : Infinity))) > 1.5;
+}
+
+/** Solid edges are dense and stay inside their solid band (EDGE_HALF either side of the line). */
+const SOLID_KIT: Record<string, { props: string[]; step: number; jitter: number; along: boolean }> = {
+  snowBank: { props: ['snowBank', 'snowyBoulderCluster', 'snowBank'], step: 1.6, jitter: 0.2, along: true },
+  rocks: { props: ['snowyBoulderCluster', 'rock', 'snowyBoulderCluster'], step: 1.25, jitter: 0.22, along: false },
+  trees: { props: ['pineSnowy', 'pineSnowy', 'pineSnowy', 'bush'], step: 1.35, jitter: 0.25, along: false },
+  iceShelf: { props: ['iceShards', 'snowBank', 'iceShards'], step: 1.4, jitter: 0.2, along: true },
+};
+
+/** Props for one edge, chunked (~12 m) so each chunk is merged and frustum-culled on its own. Solid edges
+ *  also get a second, staggered row just outside the band (unreachable) so the line reads impassable. */
+function edgeChunks(kind: string, points: XZ[], solid: boolean, seed: number): { roots: THREE.Object3D[]; onLine: { x: number; z: number }[] }[] {
+  const kit = (solid ? SOLID_KIT : EDGE_KIT)[kind] ?? EDGE_KIT.snowBank;
+  const rand = rng(seed);
+  let cx = 0;
+  let cz = 0;
+  for (const p of points) {
+    cx += p[0];
+    cz += p[1];
+  }
+  cx /= points.length;
+  cz /= points.length;
+  const chunks: { roots: THREE.Object3D[]; onLine: { x: number; z: number }[] }[] = [];
+  let cur = { roots: [] as THREE.Object3D[], onLine: [] as { x: number; z: number }[] };
+  let run = 0;
+  const place = (name: string, x: number, z: number, yaw: number, sc: number) => {
+    const o = createProp(name, { seed: Math.floor(rand() * 999) });
+    o.position.set(x, 0, z);
+    o.rotation.y = yaw;
+    o.scale.setScalar(sc);
+    cur.roots.push(o);
+  };
   for (let i = 1; i < points.length; i++) {
     const [ax, az] = points[i - 1];
     const [bx, bz] = points[i];
     const len = Math.hypot(bx - ax, bz - az);
     const n = Math.max(1, Math.round(len / kit.step));
     const yaw = Math.atan2(bx - ax, bz - az);
+    let nx = Math.cos(yaw);
+    let nz = -Math.sin(yaw);
+    // Outward = away from the run's centre (for a closed loop: out of the valley).
+    if (nx * ((ax + bx) / 2 - cx) + nz * ((az + bz) / 2 - cz) < 0) {
+      nx = -nx;
+      nz = -nz;
+    }
     for (let k = 0; k <= n; k++) {
       if (k === n && i < points.length - 1) continue; // corner shared with the next leg
       const t = k / n;
-      const nx = Math.cos(yaw);
-      const nz = -Math.sin(yaw);
       const j = (rand() - 0.5) * 2 * kit.jitter;
-      const o = createProp(kit.props[Math.floor(rand() * kit.props.length)], { seed: Math.floor(rand() * 999) });
-      o.position.set(ax + (bx - ax) * t + nx * j, 0, az + (bz - az) * t + nz * j);
-      o.rotation.y = (kit.along ? yaw + Math.PI / 2 : rand() * Math.PI * 2) + (rand() - 0.5) * 0.3;
-      o.scale.setScalar(0.85 + rand() * 0.35);
-      out.push(o);
+      const x = ax + (bx - ax) * t + nx * j;
+      const z = az + (bz - az) * t + nz * j;
+      place(kit.props[Math.floor(rand() * kit.props.length)], x, z, (kit.along ? yaw + Math.PI / 2 : rand() * Math.PI * 2) + (rand() - 0.5) * 0.3, 0.85 + rand() * 0.35);
+      cur.onLine.push({ x, z });
+      if (solid && kind === 'trees') {
+        // The forest continues outside the barrier: a staggered back row (never reachable).
+        const o = 1.5 + rand() * 0.6;
+        const s2 = (k + 0.5) / n;
+        if (s2 <= 1) place(rand() < 0.8 ? 'pineSnowy' : 'bush', ax + (bx - ax) * s2 + nx * o, az + (bz - az) * s2 + nz * o, rand() * 6.28, 0.95 + rand() * 0.4);
+      }
+      run += kit.step;
+      if (run >= 12) {
+        chunks.push(cur);
+        cur = { roots: [], onLine: [] };
+        run = 0;
+      }
     }
   }
-  return out;
+  if (cur.roots.length) chunks.push(cur);
+  return chunks;
 }
 
 /** A post where a fence run meets a palisade run, so the junction reads tidy and solid. */
@@ -276,6 +332,8 @@ export class DressingView {
   readonly solidMeshes: THREE.Mesh[] = [];
   /** How every wall/fence was drawn (rebuilt on demand by the drawn = solid e2e check). */
   readonly wallDraws: { kind: 'fence' | 'palisade'; make: () => THREE.Object3D }[] = [];
+  /** Where every edge prop stands on its line (for the drawn = solid check). */
+  readonly edgeDraws: { x: number; z: number; solid: boolean }[] = [];
   readonly mask: SnowMask;
   private data: GameData;
 
@@ -418,7 +476,13 @@ export class DressingView {
       }
 
       // Data-authored edges (snow banks, rocks, trees, ice shelf) as natural continuous runs.
-      for (const e of a.edges ?? []) solidRoots.push(...edgeRun(e.kind, e.points, rand));
+      const edgeGroups: THREE.Object3D[][] = [];
+      (a.edges ?? []).forEach((e, ei) => {
+        for (const c of edgeChunks(e.kind, e.points, !!e.solid, ai * 97 + ei * 13 + 5)) {
+          edgeGroups.push(c.roots);
+          for (const q of c.onLine) this.edgeDraws.push({ ...q, solid: !!e.solid });
+        }
+      });
       // Fence <-> palisade junctions get a sturdy post so the two read as one tidy enclosure.
       solidRoots.push(...junctionPosts(a));
       // No computed fallback barriers: only drawn, data-authored solids block.
@@ -432,6 +496,12 @@ export class DressingView {
       for (const m of mergeStatic(solidRoots, true, quality >= 1)) {
         group.add(m);
         this.solidMeshes.push(m);
+      }
+      for (const roots of edgeGroups) {
+        for (const m of mergeStatic(roots, true, quality >= 1)) {
+          group.add(m);
+          this.solidMeshes.push(m);
+        }
       }
       group.visible = false;
       parent.add(group);
@@ -463,10 +533,24 @@ export class DressingView {
       im.castShadow = false;
       im.receiveShadow = true;
       let n = 0;
-      for (let tries = 0; n < s.n && tries < s.n * 12; tries++) {
-        const r = rects[Math.floor(rand() * rects.length)];
-        const x = r.x0 - 4 + rand() * (r.x1 - r.x0 + 8);
-        const z = r.z0 - 4 + rand() * (r.z1 - r.z0 + 8);
+      const total = Math.round(s.n * 1.6);
+      im.dispose();
+      const imx = new THREE.InstancedMesh(def.geometry, def.material, total);
+      imx.castShadow = false;
+      imx.receiveShadow = true;
+      for (let tries = 0; n < total && tries < total * 12; tries++) {
+        let x: number;
+        let z: number;
+        if (tries % 5 < 2) {
+          // The open snow between the yards, out to the valley's tree line.
+          x = OB.x0 + rand() * (OB.x1 - OB.x0);
+          z = OB.z0 + rand() * (OB.z1 - OB.z0);
+          if (!inBarrier(x, z)) continue;
+        } else {
+          const r = rects[Math.floor(rand() * rects.length)];
+          x = r.x0 - 4 + rand() * (r.x1 - r.x0 + 8);
+          z = r.z0 - 4 + rand() * (r.z1 - r.z0 + 8);
+        }
         if (inFloor(x, z) || blocked(x, z, 0)) continue;
         const want = s.near === 'trees' ? nearTree(x, z) : s.near === 'paths' ? nearPath(x, z) : true;
         if (!want && rand() > 0.25) continue;
@@ -475,13 +559,13 @@ export class DressingView {
         q.setFromEuler(e);
         v.set(x, 0.02, z);
         sc.set(k, k, k);
-        im.setMatrixAt(n++, m.compose(v, q, sc));
+        imx.setMatrixAt(n++, m.compose(v, q, sc));
       }
-      im.count = n;
-      im.instanceMatrix.needsUpdate = true;
-      im.computeBoundingSphere();
-      parent.add(im);
-      this.scatter.push(im);
+      imx.count = n;
+      imx.instanceMatrix.needsUpdate = true;
+      imx.computeBoundingSphere();
+      parent.add(imx);
+      this.scatter.push(imx);
     }
   }
 
@@ -490,12 +574,12 @@ export class DressingView {
     for (const a of this.areas) key += sim.state.areasOpen[a.area as keyof typeof sim.state.areasOpen] ? '1' : '0';
     if (key === this.openKey) return;
     this.openKey = key;
-    // Show opened areas; press the snow flat under floors, paths, streams, pads and stations.
+    // Every yard is built (its walls are solid whether or not its frost wall still plugs the gateway), so
+    // every yard's dressing is always shown and its floors always pressed flat; pads and stations only once open.
     const shapes: MaskShape[] = [];
-    this.areas.forEach((a, i) => {
-      const open = key[i] === '1';
-      a.group.visible = open;
-      if (open) for (const f of a.flats) shapes.push({ ...f, area: a.area });
+    this.areas.forEach((a) => {
+      a.group.visible = true;
+      for (const f of a.flats) shapes.push({ ...f, area: a.area });
     });
     for (const p of this.data.pads) if (sim.state.areasOpen[p.area as keyof typeof sim.state.areasOpen]) shapes.push({ x0: p.x - 1, z0: p.z - 1, x1: p.x + 1, z1: p.z + 1, area: p.area });
     for (const st of this.data.stations) {
@@ -506,6 +590,11 @@ export class DressingView {
     this.mask.build(shapes);
     this.ground.uMask.value = this.mask.tex;
     this.ground.uMaskRect.value.copy(this.mask.rect);
+  }
+
+  /** Debug/e2e: yards whose walls are not currently shown (must be none: every wall is solid). */
+  hiddenYards(): string[] {
+    return this.areas.filter((a) => !a.group.visible).map((a) => a.area);
   }
 
   dispose(): void {

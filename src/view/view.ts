@@ -526,7 +526,7 @@ export class View {
    * drawn wall geometry above 0.35 m within 0.4 m; (b) every drawn wall vertex above 0.35 m lies on a solid
    * (within 0.3 m). Walls are rebuilt here from the same calls the dressing used (not from merged meshes).
    */
-  debugWallFidelity(): { solidSamples: number; undrawn: { x: number; z: number }[]; drawnSamples: number; unsolid: { x: number; z: number }[] } {
+  debugWallFidelity(): { solidSamples: number; undrawn: { x: number; z: number }[]; drawnSamples: number; unsolid: { x: number; z: number }[]; plugs: number; edges: number; hiddenYards: string[] } {
     const CELL = 0.5;
     const hash = new Map<string, number[]>();
     const key = (x: number, z: number) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
@@ -563,8 +563,44 @@ export class View {
     const ray = new THREE.Raycaster();
     const down = new THREE.Vector3(0, -1, 0);
     const solids = wallSolids(this.data.dressing);
+    // Solid natural edges: their props stand on the line (a tree/rock every ~1.3 m covers ~1 m round it).
+    const edgeProps = this.dressing.edgeDraws.filter((e) => e.solid);
+    const nearEdge = (x: number, z: number) => edgeProps.some((e) => Math.abs(e.x - x) < 1.0 && Math.abs(e.z - z) < 1.0);
+    // Gateway plugs: frost walls of closed areas and boarded hatches of unbuilt counters (or the counters).
+    const plugs = this.world.debugPlugs();
+    const inPlug = (x: number, z: number, pad: number) => plugs.some((q) => {
+      const dx = x - q.x;
+      const dz = z - q.z;
+      const c = Math.cos(q.rot);
+      const sn = Math.sin(q.rot);
+      const lx = dx * c - dz * sn;
+      const lz = dx * sn + dz * c;
+      return Math.abs(lx) <= q.hw + pad && Math.abs(lz) <= q.hd + pad;
+    });
+    const plugSolids: { x: number; z: number; hw: number; hd: number }[] = [];
+    for (const sol of this.sim.solids()) {
+      if (sol.kind !== 'box') continue;
+      const frost = this.data.walls.some((w) => !this.sim.state.areasOpen[w.area] && w.points.some((p) => Math.hypot(p.x - sol.x, p.z - sol.z) < Math.max(sol.hw, sol.hd) + 0.5) && Math.min(sol.hw, sol.hd) > 0.7);
+      const counter = this.data.stations.some((d) => d.type === 'counter' && Math.abs(d.x - sol.x) < 1e-6 && Math.abs(d.z - sol.z) < 1e-6);
+      if (!frost && !counter) continue;
+      if (counter) {
+        const d = this.data.stations.find((q) => q.type === 'counter' && Math.abs(q.x - sol.x) < 1e-6 && Math.abs(q.z - sol.z) < 1e-6)!;
+        if (this.world.stations.get(d.id)?.shown) continue; // the built counter itself is drawn there
+      }
+      plugSolids.push(sol);
+    }
     const undrawn: { x: number; z: number }[] = [];
     let solidSamples = 0;
+    for (const w of plugSolids) {
+      const long = w.hw >= w.hd;
+      const half = (long ? w.hw : w.hd) - 0.25;
+      for (let t = -half; t <= half + 1e-6; t += 0.25) {
+        const x = long ? w.x + t : w.x;
+        const z = long ? w.z : w.z + t;
+        solidSamples++;
+        if (!inPlug(x, z, 0.05)) undrawn.push({ x: +x.toFixed(2), z: +z.toFixed(2) });
+      }
+    }
     for (const w of solids) {
       const long = w.hw >= w.hd;
       const half = (long ? w.hw : w.hd) - 0.15;
@@ -572,7 +608,7 @@ export class View {
         const x = long ? w.x + t : w.x;
         const z = long ? w.z : w.z + t;
         solidSamples++;
-        if (near(x, z, 0.4)) continue;
+        if (near(x, z, 0.4) || nearEdge(x, z) || inPlug(x, z, 0.1)) continue;
         // Rails between fence posts are long quads with few vertices: fall back to a ray.
         let hit = false;
         for (const off of [0, 0.1, -0.1]) {
@@ -591,7 +627,22 @@ export class View {
       const z = verts[i + 1];
       if (!solids.some((w) => Math.abs(x - w.x) <= w.hw + 0.3 && Math.abs(z - w.z) <= w.hd + 0.3)) unsolid.push({ x: +x.toFixed(2), z: +z.toFixed(2) });
     }
-    return { solidSamples, undrawn: undrawn.slice(0, 40), drawnSamples, unsolid: unsolid.slice(0, 40) };
+    // Every solid-edge prop stands inside its band; every plug's footprint lies on its solid.
+    for (const e of edgeProps) {
+      drawnSamples++;
+      if (!solids.some((w) => Math.abs(e.x - w.x) <= w.hw + 0.05 && Math.abs(e.z - w.z) <= w.hd + 0.05)) unsolid.push({ x: +e.x.toFixed(2), z: +e.z.toFixed(2) });
+    }
+    for (const q of plugs) {
+      const c = Math.cos(q.rot);
+      const sn = Math.sin(q.rot);
+      for (const [lx, lz] of [[-q.hw, 0], [q.hw, 0], [0, -q.hd], [0, q.hd], [0, 0]]) {
+        drawnSamples++;
+        const x = q.x + lx * c + lz * sn;
+        const z = q.z - lx * sn + lz * c;
+        if (!this.sim.solids().some((w) => w.kind === 'box' && Math.abs(x - w.x) <= w.hw + 0.2 && Math.abs(z - w.z) <= w.hd + 0.2)) unsolid.push({ x: +x.toFixed(2), z: +z.toFixed(2) });
+      }
+    }
+    return { solidSamples, undrawn: undrawn.slice(0, 40), drawnSamples, unsolid: unsolid.slice(0, 40), plugs: plugs.length, edges: edgeProps.length, hiddenYards: this.dressing.hiddenYards() };
   }
 
   /** Debug/e2e: the snow must be pressed flat at every point of every floor/path of every open area. */

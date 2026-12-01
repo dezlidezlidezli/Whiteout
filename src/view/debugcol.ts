@@ -1,5 +1,6 @@
 // Collision debug overlay (?debug=collision, or the button in the debug overlay): draws every sim
-// solid (circles + boxes, including wall solids), and every walkable area rect, as lines over the scene.
+// solid (circles + boxes, including wall/edge/frost-wall solids) in red, and the outline of the nav map's region
+// reachable from the player (walls are the only blockers) in green.
 
 import * as THREE from 'three';
 import type { Sim } from '../sim';
@@ -41,10 +42,22 @@ export class CollisionDebug {
     }
     this.lines.geometry.dispose();
     this.lines.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(seg, 3));
+    // Outline of the reachable region: edges between reachable and unreachable 0.5 m cells.
     const rs: number[] = [];
     const ry = 0.12;
-    for (const r of sim.walkRects()) {
-      rs.push(r.x0, ry, r.z0, r.x1, ry, r.z0, r.x1, ry, r.z0, r.x1, ry, r.z1, r.x1, ry, r.z1, r.x0, ry, r.z1, r.x0, ry, r.z1, r.x0, ry, r.z0);
+    const p = sim.state.player;
+    const reach = sim.navGrid().reach(p.x, p.z);
+    const C = 0.5;
+    const x0 = Math.floor((p.x - 40) / C) * C;
+    const z0 = Math.floor((p.z - 40) / C) * C;
+    for (let i = 0; i < 160; i++) {
+      for (let j = 0; j < 160; j++) {
+        const x = x0 + i * C;
+        const z = z0 + j * C;
+        const r = reach.at(x, z);
+        if (r !== reach.at(x + C, z)) rs.push(x + C / 2, ry, z - C / 2, x + C / 2, ry, z + C / 2);
+        if (r !== reach.at(x, z + C)) rs.push(x - C / 2, ry, z + C / 2, x + C / 2, ry, z + C / 2);
+      }
     }
     this.rects.geometry.dispose();
     this.rects.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(rs, 3));
