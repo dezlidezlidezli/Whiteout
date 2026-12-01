@@ -8,6 +8,7 @@ import { createCharacter, createProp, getItemMesh, PALETTE, type CharacterRole }
 
 const SIZE = 1.8;
 const _lp = new THREE.Vector3();
+const _lp2 = new THREE.Vector3();
 
 function roundedRect(w: number, h: number, r: number): THREE.Shape {
   const s = new THREE.Shape();
@@ -327,7 +328,7 @@ export class PadVisual {
    * (by the minimum distance) with a tether back to the pad; fully off-screen pads hide their label.
    * `lift` stacks a label one label-height higher when it would overlap a nearer label.
    */
-  keepOnScreen(cam: THREE.Camera, lift = 0): { x: number; y: number; depth: number } | null {
+  keepOnScreen(cam: THREE.Camera, lift = 0, avoid: { x0: number; x1: number; y0: number; y1: number }[] = []): { x: number; y: number; depth: number } | null {
     if (!this.root.visible) return null;
     _lp.set(this.def.x, this.root.position.y + 1.6, this.def.z).project(cam);
     const off = _lp.z > 1 || Math.abs(_lp.x) > 1.12 || _lp.y > 1.2 || _lp.y < -1.15;
@@ -338,10 +339,33 @@ export class PadVisual {
     }
     // The label is ~0.25 NDC half-wide at the default zoom: start sliding just before it would clip.
     const lim = 0.72;
-    const over = _lp.x > lim ? _lp.x - lim : _lp.x < -lim ? _lp.x + lim : 0;
+    let over = _lp.x > lim ? _lp.x - lim : _lp.x < -lim ? _lp.x + lim : 0;
+    // Never under a HUD button or pill: first slide sideways a little (towards the middle), then drop the
+    // label down onto its pad; if even that is covered (the pad itself is under the HUD) the label hides.
+    const hits = (cx: number, ly: number) => avoid.find((r) => !(ly - 0.1 > r.y1 || ly + 0.1 < r.y0 || cx - 0.27 > r.x1 || cx + 0.27 < r.x0));
+    let ly = _lp.y + 0.03 + lift * 0.1;
+    let y = 1.55 + this.hot * 0.15 + lift;
+    let r = hits(_lp.x - over, ly);
+    if (r) {
+      const need = r.x0 + r.x1 > 0 ? _lp.x - over + 0.27 - r.x0 : _lp.x - over - 0.27 - r.x1;
+      if (Math.abs(need) < 0.3 && !hits(_lp.x - over - need, ly)) {
+        over += need;
+        r = undefined;
+      }
+    }
+    if (r) {
+      _lp2.set(this.def.x, this.root.position.y + 0.65, this.def.z).project(cam);
+      ly = _lp2.y + 0.03;
+      y = 0.6 + this.hot * 0.15;
+      if (hits(_lp.x - over, ly)) {
+        this.labelMesh.visible = false;
+        this.tether.visible = false;
+        return null;
+      }
+    }
     // ~4.8 m of world per half-screen at the default zoom; slide only by what is needed.
     this.labelMesh.position.x = -over * 4.8;
-    this.labelMesh.position.y = 1.55 + this.hot * 0.15 + lift;
+    this.labelMesh.position.y = y;
     const shifted = Math.abs(this.labelMesh.position.x) > 0.15 || lift > 0;
     this.tether.visible = shifted;
     if (shifted) {

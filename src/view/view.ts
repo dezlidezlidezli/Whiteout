@@ -475,11 +475,30 @@ export class View {
   }
 
   /** Anchor pad labels; when two would overlap, lift the farther one by a label height (tethered). */
+  /** HUD buttons/pills along the top (in NDC) that pad labels must stay clear of; re-read twice a second. */
+  private hudRects: { x0: number; x1: number; y0: number; y1: number }[] = [];
+  private hudRectsT = 0;
+  private readHudRects(): void {
+    this.hudRectsT = performance.now();
+    this.hudRects = [];
+    if (typeof document === 'undefined') return;
+    const W = innerWidth;
+    const H = innerHeight;
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-ui], .fk-pill, .fk-btn'))) {
+      const r = el.getBoundingClientRect();
+      // Buttons and pills only (the wide quest chip would make labels jump about).
+      if (r.width === 0 || r.height === 0 || r.top > H * 0.45 || r.width > W * 0.45) continue;
+      this.hudRects.push({ x0: (r.left / W) * 2 - 1, x1: (r.right / W) * 2 - 1, y0: 1 - (r.bottom / H) * 2, y1: 1 - (r.top / H) * 2 });
+    }
+  }
+
   private placeLabels(): void {
     const cam = this.rig.camera;
+    if (performance.now() - this.hudRectsT > 500) this.readHudRects();
+    const avoid = this.hudRects;
     const placed: { x: number; y: number; depth: number; pv: PadVisual }[] = [];
     for (const pv of this.pads.values()) {
-      const r = pv.keepOnScreen(cam, 0);
+      const r = pv.keepOnScreen(cam, 0, avoid);
       if (r) placed.push({ ...r, pv });
     }
     placed.sort((a, b) => a.depth - b.depth); // nearest first keeps its spot
@@ -491,7 +510,7 @@ export class View {
         lift += 1.25;
         y += 0.13;
       }
-      if (lift > 0) q.pv.keepOnScreen(cam, lift);
+      if (lift > 0) q.pv.keepOnScreen(cam, lift, avoid);
       taken.push({ x: q.x, y });
     }
   }
@@ -791,6 +810,23 @@ export class View {
       out.push({ area: g.area, off: +Math.hypot(best.x - mx, best.z - mz).toFixed(2), yawErr: +((d * 180) / Math.PI).toFixed(1) });
     }
     return out;
+  }
+
+  /** Debug/e2e: pad labels (approximate screen boxes) that overlap a HUD button or pill this frame. */
+  debugLabelClash(): { labels: number; clashes: string[] } {
+    this.readHudRects();
+    const cam = this.rig.camera;
+    const out: string[] = [];
+    let n = 0;
+    const v = new THREE.Vector3();
+    for (const pv of this.pads.values()) {
+      const lm = (pv as unknown as { labelMesh: THREE.Mesh }).labelMesh;
+      if (!pv.root.visible || !lm.visible) continue;
+      n++;
+      lm.getWorldPosition(v).project(cam);
+      for (const r of this.hudRects) if (v.x + 0.25 > r.x0 && v.x - 0.25 < r.x1 && v.y + 0.08 > r.y0 && v.y - 0.08 < r.y1) out.push(pv.def.id);
+    }
+    return { labels: n, clashes: out };
   }
 
   /** Debug/e2e: crowd bodies drawn vs blob shadows vs the sim's queued customers (must all agree). */
