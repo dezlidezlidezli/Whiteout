@@ -29,14 +29,19 @@ interface Profile {
   turn: number;
   /** Glow (furnace) while cooking. */
   glow?: boolean;
+  /** Where fuel inputs (logs for the fire) go, if not into `at`. */
+  fuel?: V3;
+  /** Draw scale of the cooking item. */
+  scale?: number;
 }
 
 const PROFILES: Record<string, Profile> = {
   kettle: { mode: 'pot', at: [0, 1.12, 0], inEnd: 0.45, turn: 1 },
   greatKitchen: { mode: 'pot', at: [0, 1.4, 0.8], inEnd: 0.4, turn: 1 },
-  sawmill: { mode: 'bed', at: [0.1, 1.0, -0.95], end: [0.1, 1.0, 0.95], inEnd: 0.25, turn: 0.55 },
-  smokehouse: { mode: 'hook', at: [-0.12, 1.62, 1.2], inEnd: 0.2, turn: 0.55 },
-  forge: { mode: 'mouth', at: [0, 0.72, 0.85], inEnd: 0.25, turn: 0.62, glow: true },
+  // The bench runs along X through the blade (at x 0.1), in front of the lean-to roof.
+  sawmill: { mode: 'bed', at: [-0.95, 1.02, 0.1], end: [1.0, 1.0, 0.1], inEnd: 0.25, turn: 0.55, scale: 1.15 },
+  smokehouse: { mode: 'hook', at: [-0.12, 1.62, 1.2], inEnd: 0.2, turn: 0.55, fuel: [1.6, 0.5, 0], scale: 1.15 },
+  forge: { mode: 'mouth', at: [0, 0.62, 0.78], inEnd: 0.25, turn: 0.62, glow: true, fuel: [0, 0.45, 0.6], scale: 1.45 },
 };
 
 export interface CookHooks {
@@ -158,11 +163,12 @@ export class CookingView {
           if (u < a0 || u > a1) return;
           const k01 = (u - a0) / (a1 - a0);
           const from = tops?.in[k] ?? at;
-          const to = prof.mode === 'bed' || prof.mode === 'hook' || prof.mode === 'mouth' ? at : _c.copy(at).setY(at.y + 0.15);
+          const fuel = i > 0 && prof.fuel;
+          const to = fuel ? this.local(v, prof.fuel!, _c) : prof.mode === 'pot' ? _c.copy(at).setY(at.y + 0.15) : at;
           const e = k01 * k01 * (3 - 2 * k01);
           _b.lerpVectors(from, to, e);
           _b.y += Math.sin(k01 * Math.PI) * (prof.mode === 'pot' ? 0.9 : 0.45);
-          const sc = prof.mode === 'pot' ? 1 - Math.max(0, k01 - 0.75) * 3.2 : 1;
+          const sc = prof.mode === 'pot' || fuel ? 1 - Math.max(0, k01 - 0.75) * 3.2 : prof.scale ?? 1;
           items.add(k, _b.x, _b.y, _b.z, t * 4 + i, Math.max(0.05, sc), k01 * 2.4, 0);
         });
         // 2) The work itself.
@@ -171,7 +177,7 @@ export class CookingView {
         if (prof.mode === 'bed' && u >= prof.inEnd) {
           const end = this.local(v, prof.end!, _b);
           _c.lerpVectors(at, end, w);
-          items.add(kind, _c.x, _c.y, _c.z, yaw, 1, 0, 0);
+          items.add(kind, _c.x, _c.y, _c.z, yaw, prof.scale ?? 1, 0, 0);
           // Sawdust while the blade bites.
           if (w > 0.3 && w < 0.75) {
             s.dustT -= dt;
@@ -183,15 +189,15 @@ export class CookingView {
         } else if (prof.mode === 'hook' && u >= prof.inEnd) {
           // Hanging from the hook, turning slowly in the smoke.
           const sway = Math.sin(t * 2.1 + d.x) * 0.12;
-          items.add(kind, at.x + sway * 0.1, at.y, at.z, t * 0.9, 1.05, Math.PI / 2, sway);
+          items.add(kind, at.x + sway * 0.1, at.y, at.z, t * 0.9, prof.scale ?? 1, Math.PI / 2, sway);
           if (Math.abs(u - prof.turn) < 0.03 && s.lastU < prof.turn) this.hooks.puff(at.x, at.y + 0.15, at.z, 3, 0.2, 0.6, 0.45);
         } else if (prof.mode === 'mouth' && u >= prof.inEnd) {
-          items.add(kind, at.x, at.y, at.z, t * 0.6, 1, 0, 0);
+          items.add(kind, at.x, at.y, at.z, t * 0.6, prof.scale ?? 1, 0, 0);
           if (s.glow) {
             const heat = 0.35 + 0.65 * w;
             s.glow.visible = true;
-            s.glow.position.set(at.x, at.y + 0.1, at.z);
-            s.glow.scale.setScalar(0.5 + heat * 0.7 + Math.sin(t * 13) * 0.04);
+            s.glow.position.set(at.x, at.y + 0.12, at.z + 0.05);
+            s.glow.scale.setScalar(0.7 + heat * 0.9 + Math.sin(t * 13) * 0.05);
             (s.glow.material as THREE.SpriteMaterial).opacity = heat;
           }
         } else if (prof.mode === 'pot' && u >= prof.inEnd && u > 0.82) {

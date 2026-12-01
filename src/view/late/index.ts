@@ -48,6 +48,13 @@ export function createLatePresentation(o: LateOptions): LatePresentation {
   const orders = new OrdersTracker(o.hudRoot);
   const journal = new Journal(o.hudRoot, () => ctx.sim, o.tap);
   const credits = new Credits(o.hudRoot, o.tap);
+  // Only one full-screen sheet at a time (credits, Journal, Settings).
+  journal.blocked = () => credits.open;
+  credits.onShow = () => {
+    if (journal.isOpen) journal.close();
+    const settings = Array.from(o.hudRoot.querySelectorAll('.fk-sheet.fk-open')).find((e) => !e.classList.contains('fk-journal'));
+    (settings?.querySelector('.fk-close') as HTMLButtonElement | null)?.click();
+  };
   let parts: LatePart[] = [];
   let director: FinaleDirector;
   let prevBefore: typeof ctx.view.scene.onBeforeRender | null = null;

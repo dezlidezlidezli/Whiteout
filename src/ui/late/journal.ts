@@ -155,7 +155,14 @@ export class Journal {
     this.settingsBtn = b;
   }
 
+  /** Another full-screen sheet (the credits card) is up: the Journal waits. */
+  blocked: () => boolean = () => false;
+
   open(): void {
+    if (this.blocked()) return;
+    // Only one full-screen sheet at a time: close Settings if it is open.
+    const settings = Array.from(this.root.querySelectorAll('.fk-sheet.fk-open')).find((e) => !e.classList.contains('fk-journal'));
+    (settings?.querySelector('.fk-close') as HTMLButtonElement | null)?.click();
     this.isOpen = true;
     const hasFound = !!rescueInfo(this.getSim());
     this.tabBtns.get('found')!.style.display = hasFound ? '' : 'none';

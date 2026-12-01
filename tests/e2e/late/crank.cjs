@@ -96,6 +96,15 @@ function assert(cond, msg) {
     await fk(() => { const sim = window.__fk.sim; const c = sim.data.mech.cranks.find((k) => k.use === 'bellows'); const f = sim.stationDefs.get(c.target); window.__fk.cheat.lateGo(f.x - 1.4, f.z + 2.2); });
     await page.waitForTimeout(1500);
     await shot('crank-forge');
+    const labels = await fk(() => {
+      const t = [];
+      window.__fk.view.scene.traverse((o) => {
+        if (o.isSprite && o.visible && o.userData.text && /turn/.test(o.userData.text)) t.push(o.userData.text);
+      });
+      return t;
+    });
+    const bel = labels.find((l) => /forge blast/.test(l));
+    assert(!!bel && labels.every((l) => /^\d+ turns? · (forge blast|next cage) \d+%$/.test(l)), `crank counters are labelled (${labels.join(' | ')})`);
     const bag = await fk(() => {
       let found = null;
       window.__fk.view.scene.traverse((o) => {

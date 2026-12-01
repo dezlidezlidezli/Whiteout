@@ -77,8 +77,16 @@ function assert(cond, msg) {
     assert(ph === 'lighting' || ph === 'dawn', 'reload keeps the finale going (' + ph + ')');
     await until(() => document.querySelector('.fk-ui.fk-cinema') !== null, 10000, 'cinema resumes after reload');
     await page.waitForTimeout(2500);
-    await page.touchscreen.tap(195, 600);
+    // A Journal left open must never end up under the credits card (only one full-screen sheet).
+    await page.evaluate(() => document.querySelector('.fk-journal-btn').click());
+    await until(() => !!document.querySelector('.fk-journal.fk-open'), 5000, 'Journal open during the finale');
+    await page.evaluate(() => document.getElementById('game').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
     await until(() => !!document.querySelector('.fk-credits'), 15000, 'touch skips to the credits');
+    await page.waitForTimeout(600);
+    assert(await page.evaluate(() => !document.querySelector('.fk-journal.fk-open')), 'credits close the Journal (never layered)');
+    await page.evaluate(() => document.querySelector('.fk-journal-btn').click());
+    await page.waitForTimeout(400);
+    assert(await page.evaluate(() => !document.querySelector('.fk-journal.fk-open')), 'Journal cannot open over the credits');
     await page.waitForTimeout(2500);
     await shot('finale-credits');
     assert(await page.evaluate(() => /Long Night/.test(document.querySelector('.fk-credits').textContent)), 'credits card shows');
@@ -102,6 +110,18 @@ function assert(cond, msg) {
     await fk(() => window.__fk.sim.advance(4));
     await until(() => window.__fk.sim.state.totals.ordersDone >= 1, 20000, 'an order completes at the board');
     await shot('open-season-order');
+    // A burst of completions is one toast, placed clear of the tracker.
+    await fk(() => {
+      const s = window.__fk.sim;
+      for (const r of [300, 320, 320]) s.emit({ type: 'orderComplete', order: 999, item: 'fish', reward: r });
+    });
+    await until(() => [...document.querySelectorAll('.fk-toast')].some((t) => /3 orders complete\s+\+940/.test(t.textContent)), 12000, 'merged burst toast');
+    const lay = await page.evaluate(() => {
+      const t = [...document.querySelectorAll('.fk-toast')].find((x) => /orders complete/.test(x.textContent)).getBoundingClientRect();
+      const c = document.querySelector('.fk-orders').getBoundingClientRect();
+      return { tr: t.right, cl: c.left };
+    });
+    assert(lay.tr <= lay.cl + 1, `burst toast "3 orders complete +940" sits clear of the tracker (${Math.round(lay.tr)} <= ${Math.round(lay.cl)})`);
     await until(() => document.querySelectorAll('.fk-ord:not(.fk-ord-done)').length === 3, 8000, 'a fresh order replaces it');
     const up = await fk(() => {
       const s = window.__fk.sim;
@@ -137,6 +157,25 @@ function assert(cond, msg) {
     assert(tabs.join() === (rescueOn ? 'Stats,Valley,Found' : 'Stats,Valley'), `Found page only with the rescue mechanic (rescue ${rescueOn ? 'on' : 'off'}: ${tabs.join()})`);
     await page.evaluate(() => [...document.querySelectorAll('.fk-jtabs button')].find((b) => b.textContent === 'Valley').click());
     assert(await page.evaluate(() => document.querySelectorAll('.fk-jarea').length >= 5), 'Valley page lists the areas');
+    if (rescueOn) {
+      const v0 = await fk(() => {
+        const s = window.__fk.sim;
+        const v = s.data.mech.villagers[0];
+        s.state.rescue.status[v.id] = 'home';
+        return { name: v.name, n: s.data.mech.villagers.length };
+      });
+      await page.evaluate(() => [...document.querySelectorAll('.fk-jtabs button')].find((b) => b.textContent === 'Found').click());
+      const fp = await page.evaluate(() => ({ text: document.querySelector('.fk-jbody').textContent, cells: document.querySelectorAll('.fk-jfound').length, on: document.querySelectorAll('.fk-jfound.fk-on').length }));
+      assert(fp.text.includes(v0.name) && fp.on === 1 && fp.cells === v0.n, `Found page names a found villager (${v0.name}) out of exactly ${v0.n}`);
+    }
+    await page.click('.fk-journal .fk-close', { force: true });
+    await page.waitForTimeout(400);
+    // Settings then Journal: Settings closes first.
+    await page.evaluate(() => document.querySelector('button[aria-label="Settings"]').click());
+    await page.waitForTimeout(500);
+    await page.evaluate(() => document.querySelector('.fk-journal-btn').click());
+    await page.waitForTimeout(600);
+    assert(await page.evaluate(() => !!document.querySelector('.fk-journal.fk-open') && ![...document.querySelectorAll('.fk-sheet.fk-open')].some((e) => !e.classList.contains('fk-journal'))), 'only one sheet open (Settings closes for the Journal)');
     await page.click('.fk-journal .fk-close', { force: true });
     await page.waitForTimeout(400);
 

@@ -9,6 +9,8 @@ import { playTime } from './journal';
 export class Credits {
   private el: HTMLDivElement | null = null;
   onClose: () => void = () => {};
+  /** Called just before the card shows (close any other sheet: only one full-screen sheet at a time). */
+  onShow: () => void = () => {};
 
   constructor(private root: HTMLElement, private tap: () => void) {}
 
@@ -18,6 +20,7 @@ export class Credits {
 
   show(sim: Sim): void {
     if (this.el) return;
+    this.onShow();
     const s = sim.state;
     const t = s.totals;
     const helpers = Object.keys(s.helpers).length;

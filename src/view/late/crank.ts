@@ -288,11 +288,12 @@ export class Crank implements LatePart {
       v.label.visible = v.labelShow > 0.02;
       if (v.label.visible) {
         const turns = Math.floor(st.turns);
-        const sub = c.use === 'bellows' ? `blast ${Math.round(st.blast * 100)}%` : `cage ${Math.round(Math.min(1, st.lift / 2) * 100)}%`;
+        const sub = c.use === 'bellows' ? `forge blast ${Math.round(st.blast * 100)}%` : `next cage ${Math.round(Math.min(1, st.lift / 2) * 100)}%`;
         const key = `${turns}|${sub}`;
         if (key !== v.labelKey) {
           v.labelKey = key;
           drawCounter(v.canvas, turns, sub, c.use === 'bellows' ? st.blast : st.lift / 2);
+          v.label.userData.text = `${turns} ${turns === 1 ? 'turn' : 'turns'} · ${sub}`;
           v.tex.needsUpdate = true;
         }
         const k = v.labelShow * (1 + v.bump * 0.25);
@@ -457,7 +458,7 @@ function drawCounter(c: HTMLCanvasElement, turns: number, sub: string, frac: num
   g.textBaseline = 'middle';
   g.fillStyle = '#ffd27a';
   g.font = '900 40px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-  g.fillText(String(turns), 88, cy - 9);
+  g.fillText(`${turns} ${turns === 1 ? 'turn' : 'turns'}`, 88, cy - 9, W - 100);
   g.fillStyle = '#dfe8f8';
   g.font = '800 22px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
   g.fillText(sub, 88, cy + 22, W - 100);

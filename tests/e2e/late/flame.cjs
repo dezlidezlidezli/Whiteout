@@ -95,6 +95,24 @@ function assert(cond, msg) {
     assert(r.held && r.level < 0.6, `the wind gap makes it gutter (level ${r.level.toFixed(2)})`);
     await page.waitForTimeout(1200);
     await shot('flame-windgap');
+    // Topping up at a brazier flares the meter; a set-down/pick-up blip never blinks the firepan or meter.
+    const t1 = trail[0];
+    await standAt(t1.x + 1.0, t1.z, 0.1, false);
+    await page.waitForTimeout(400);
+    assert(await page.evaluate(() => document.querySelector('.fk-flame-meter').classList.contains('fk-fm-flare')), 'topping up flares the meter');
+    await fk(() => {
+      const f = window.__fk.sim.state.flame;
+      f.held = false;
+      window.__fk.sim.emit({ type: 'flameDown' });
+    });
+    await page.waitForTimeout(150);
+    const blip = await page.evaluate(() => document.querySelector('.fk-flame-meter').classList.contains('fk-on'));
+    await fk(() => {
+      const f = window.__fk.sim.state.flame;
+      f.held = true;
+      window.__fk.sim.emit({ type: 'flameTaken' });
+    });
+    assert(blip, 'no flicker when the flame is set down and taken straight back');
 
     // Light the rest of the trail in order (restoring at each lit brazier on the way).
     for (let i = 1; i < trail.length; i++) {
