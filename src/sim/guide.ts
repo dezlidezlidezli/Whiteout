@@ -49,6 +49,12 @@ export function computeGuide(sim: Sim): GuideTarget | null {
     const j = unloadJunk(sim, new Set(), true);
     if (j && j.id !== t.id) return j;
   }
+  // Never park the player at a station that will not deal with them: one still taking items back cannot be
+  // picked from until they step out of its zone and back in.
+  if (t && t.kind === 'station' && s.player.returning === t.id) {
+    const d = sim.stationDefs.get(t.id)!;
+    if (Math.hypot(d.x - s.player.x, d.z - s.player.z) <= d.reach && !s.player.stack.some((x) => x === (d.type === 'pile' ? d.item : d.type === 'processor' ? sim.data.recipes[d.recipe].output : null))) return leaveZone(sim, d);
+  }
   if (t) return t;
   // Nothing useful to do with what we hold: hand anything in anywhere.
   if (s.player.stack.length > 0) return unloadJunk(sim, new Set(), true);
@@ -276,8 +282,10 @@ function unloadJunk(sim: Sim, wanted: Set<ItemKind> | null, force = false): Guid
       return dest;
     }
     // Nothing takes it: hand it back (uncapped) to a pile or processor output holding its kind. Hand-back
-    // only works with a full pack (or once started), so only lead there then.
+    // only works with a full pack (or once started), never for things a quest or open pad needs, and never
+    // with a pack of nothing else, so only lead there then.
     if (!full(sim) && !p.returning) continue;
+    if (!p.returning && (sim.neededItems().has(it) || p.stack.every((x) => x === it))) continue;
     let back: StationDef | null = null;
     let bd = Infinity;
     for (const d of sim.data.stations) {
