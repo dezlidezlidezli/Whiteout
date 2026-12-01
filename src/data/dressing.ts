@@ -31,11 +31,8 @@ export interface AreaDressing {
 
 /** Half-thickness of a solid natural edge (rocks, ice shelf, tree line). */
 export const EDGE_HALF = 0.4;
-
-/** The valley's outer barrier (world coordinates, closed loop, axis-aligned legs). */
-export const OUTER_BARRIER: XZ[] = [
-  [-48, 42], [56, 42], [56, -52], [16, -52], [16, -88], [-16, -88], [-16, -56], [-48, -56], [-48, 42],
-];
+/** Spacing of the circles that make a slanted solid edge leg (each EDGE_HALF + 0.1 in radius). */
+export const EDGE_STEP = 0.6;
 
 /** Rect (x0..x1, z0..z1) → centre + size. */
 const box = (x0: number, x1: number, z0: number, z1: number) => ({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 });
@@ -48,9 +45,8 @@ export const DRESSING: AreaDressing[] = [
       { type: 'cobble', ...box(-2.6, 2.6, -2.6, 2.6) },
     ],
     walls: [],
-    // The valley's outer barrier: a dense, solid tree line round everything, with open snow between the
-    // yards (the storm fringe) and room to walk round to where the Icebound crowds stand.
-    edges: [{ kind: 'trees', solid: true, points: OUTER_BARRIER }],
+    // The valley's outer barrier (a solid tree line hugging everything) and the storm fringe's dressing are
+    // generated when the world is placed (fringe.ts).
     paths: [
       { type: 'planks', width: 2.0, points: [[0, 2.8], [0, 12.0]] },
       { type: 'trampled', width: 2.2, points: [[-2.8, 0], [-19.4, 0]] },
@@ -66,6 +62,9 @@ export const DRESSING: AreaDressing[] = [
       { prop: 'lampPost', x: 14.0, z: 1.6 },
       { prop: 'lampPost', x: -1.6, z: -13.4 },
       { prop: 'lampPost', x: 1.6, z: -13.4 },
+      // The camp's back corners, towards Ironridge: a woodpile and a sign so the edge of camp reads.
+      { prop: 'firewoodRack', x: 16.8, z: -16.4, yaw: 0 },
+      { prop: 'signBoard', x: -16.8, z: -16.4, yaw: 0 },
     ],
   },
   {
@@ -205,13 +204,32 @@ export function wallSolids(d: AreaDressing[]): { x: number; z: number; hw: numbe
         along += len;
       }
     }
-    // Solid natural edges (axis-aligned legs), a little thicker than a palisade.
+    // Solid natural edges: axis-aligned legs as boxes, a little thicker than a palisade (slanted legs: edgeCircles).
     for (const e of a.edges ?? []) {
       if (!e.solid) continue;
       for (let i = 1; i < e.points.length; i++) {
         const [ax, az] = e.points[i - 1];
         const [bx, bz] = e.points[i];
+        if (ax !== bx && az !== bz) continue;
         out.push({ x: (ax + bx) / 2, z: (az + bz) / 2, hw: Math.abs(bx - ax) / 2 + EDGE_HALF, hd: Math.abs(bz - az) / 2 + EDGE_HALF });
+      }
+    }
+  }
+  return out;
+}
+
+/** Slanted legs of solid natural edges (the organic tree line): a chain of overlapping circles on the line. */
+export function edgeCircles(d: AreaDressing[]): { x: number; z: number; r: number }[] {
+  const out: { x: number; z: number; r: number }[] = [];
+  for (const a of d) {
+    for (const e of a.edges ?? []) {
+      if (!e.solid) continue;
+      for (let i = 1; i < e.points.length; i++) {
+        const [ax, az] = e.points[i - 1];
+        const [bx, bz] = e.points[i];
+        if (ax === bx || az === bz) continue;
+        const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / EDGE_STEP));
+        for (let s = 0; s <= n; s++) out.push({ x: ax + ((bx - ax) * s) / n, z: az + ((bz - az) * s) / n, r: EDGE_HALF + 0.1 });
       }
     }
   }

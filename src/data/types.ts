@@ -397,6 +397,8 @@ export interface GameData {
   balance: Balance;
   areas: AreaDef[];
   walls: WallDef[];
+  /** The valley's extent (bounding box of its outer tree line, world): the nav map covers exactly this. */
+  bounds: Rect;
   /** Every yard's gateway (world): the opening between two wall ends (frost walls plug the closed ones). */
   gates: { area: AreaId; a: Vec2; b: Vec2 }[];
   stations: StationDef[];

@@ -3,7 +3,7 @@
 // camp's tent plots are packed into the free camp ground and the procedural forest is grown around
 // the final shapes.
 
-import { OUTER_BARRIER, type AreaDressing, type XZ } from './dressing';
+import type { AreaDressing, XZ } from './dressing';
 import { FOOTPRINT, FROST_WALL_HALF, segDist } from './declutter';
 import type { AreaId, CounterDef, DecorDef, GameData, Rect, StationDef, Vec2 } from './types';
 
@@ -209,7 +209,7 @@ export function insidePoly(x: number, z: number, poly: readonly XZ[], margin = 0
   return inside;
 }
 
-export function growForest(d: GameData, lanes: Rect[]): DecorDef[] {
+export function growForest(d: GameData, lanes: Rect[], valley: XZ[][]): DecorDef[] {
   const yard = d.areas.find((a) => a.id === 'kettleYard')!.rects[0];
   const near = (x: number, z: number, m: number): boolean => {
     for (const a of d.areas) for (const rc of a.rects) if (x > rc.x0 - m && x < rc.x1 + m && z > rc.z0 - m && z < rc.z1 + m) return true;
@@ -227,7 +227,7 @@ export function growForest(d: GameData, lanes: Rect[]): DecorDef[] {
       const pz = z + (r() - 0.5) * 2;
       if (near(px, pz, 1.6)) continue;
       // Inside the valley's outer barrier the ground is open snow (only flat drifts); the forest stands beyond it.
-      const inside = insidePoly(px, pz, OUTER_BARRIER, 1.2);
+      const inside = valley.reduce((n, l) => n + (insidePoly(px, pz, l) ? 1 : 0), 0) % 2 === 1 || valley.some((l) => insidePoly(px, pz, l, 1.6) && !insidePoly(px, pz, l));
       if (inside) {
         if (r() < 0.12) out.push({ id: `tree${i++}`, area: 'camp', model: 'snowDrift', x: px, z: pz, rot: r() * 6.28, scale: 0.8 + r() * 0.6, seed: i });
         continue;
