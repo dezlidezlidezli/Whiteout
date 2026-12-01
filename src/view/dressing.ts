@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { OUTER_BARRIER, type GameData } from '../data';
+import type { GameData } from '../data';
 import type { Sim } from '../sim';
 import type { GroundUniforms } from './ground';
 import { SnowMask, type MaskShape } from './snowmask';
@@ -30,7 +30,8 @@ const CLUTTER: Record<Theme, string[]> = {
   mining: ['toolRack', 'crateStack', 'barrelCluster', 'supplySled', 'snowyBoulderCluster'],
   camp: ['firewoodRack', 'basketPile', 'crateStack', 'barrelCluster', 'bench'],
   beacon: ['crateStack', 'toolRack', 'sackPile', 'snowyBoulderCluster'],
-  wild: ['bush', 'sapling', 'fallenLog', 'snowyBoulderCluster', 'snowBank'],
+  // Out in the open snow nothing un-solid may look like an obstacle: only walk-through greenery and drifts.
+  wild: ['bush', 'sapling', 'snowBank', 'bush', 'sapling'],
 };
 
 function rng(seed: number): () => number {
@@ -114,22 +115,22 @@ const EDGE_KIT: Record<string, { props: string[]; step: number; jitter: number; 
   iceShelf: { props: ['iceShards', 'snowBank', 'iceShards'], step: 2.2, jitter: 0.3, along: true },
 };
 
-/** The valley inside its outer barrier (scatter fills the open snow between the yards). */
-const OB = OUTER_BARRIER.reduce((m, [x, z]) => ({ x0: Math.min(m.x0, x), x1: Math.max(m.x1, x), z0: Math.min(m.z0, z), z1: Math.max(m.z1, z) }), { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity });
-function inBarrier(x: number, z: number): boolean {
+/** Is (x, z) inside a closed loop (and at least 1.5 m from it)? */
+function inLoop(loop: XZ[], x: number, z: number): boolean {
   let inside = false;
-  const p = OUTER_BARRIER;
-  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
-    if ((p[i][1] > z) !== (p[j][1] > z) && x < ((p[j][0] - p[i][0]) * (z - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) inside = !inside;
+  for (let i = 0, j = loop.length - 1; i < loop.length; j = i++) {
+    if ((loop[i][1] > z) !== (loop[j][1] > z) && x < ((loop[j][0] - loop[i][0]) * (z - loop[i][1])) / (loop[j][1] - loop[i][1]) + loop[i][0]) inside = !inside;
   }
-  return inside && Math.min(...p.map((q, i) => (i ? segDist(x, z, p[i - 1], q) : Infinity))) > 1.5;
+  if (!inside) return false;
+  for (let i = 1; i < loop.length; i++) if (segDist(x, z, loop[i - 1], loop[i]) < 1.5) return false;
+  return true;
 }
 
 /** Solid edges are dense and stay inside their solid band (EDGE_HALF either side of the line). */
 const SOLID_KIT: Record<string, { props: string[]; step: number; jitter: number; along: boolean }> = {
   snowBank: { props: ['snowBank', 'snowyBoulderCluster', 'snowBank'], step: 1.6, jitter: 0.2, along: true },
   rocks: { props: ['snowyBoulderCluster', 'rock', 'snowyBoulderCluster'], step: 1.25, jitter: 0.22, along: false },
-  trees: { props: ['pineSnowy', 'pineSnowy', 'pineSnowy', 'bush'], step: 1.35, jitter: 0.25, along: false },
+  trees: { props: ['pineSnowy', 'pineSnowy', 'pineSnowy', 'bush'], step: 1.0, jitter: 0.3, along: false },
   iceShelf: { props: ['iceShards', 'snowBank', 'iceShards'], step: 1.4, jitter: 0.2, along: true },
 };
 
@@ -148,7 +149,6 @@ function edgeChunks(kind: string, points: XZ[], solid: boolean, seed: number): {
   cz /= points.length;
   const chunks: { roots: THREE.Object3D[]; onLine: { x: number; z: number }[] }[] = [];
   let cur = { roots: [] as THREE.Object3D[], onLine: [] as { x: number; z: number }[] };
-  let run = 0;
   const place = (name: string, x: number, z: number, yaw: number, sc: number) => {
     const o = createProp(name, { seed: Math.floor(rand() * 999) });
     o.position.set(x, 0, z);
@@ -156,11 +156,20 @@ function edgeChunks(kind: string, points: XZ[], solid: boolean, seed: number): {
     o.scale.setScalar(sc);
     cur.roots.push(o);
   };
-  for (let i = 1; i < points.length; i++) {
-    const [ax, az] = points[i - 1];
-    const [bx, bz] = points[i];
-    const len = Math.hypot(bx - ax, bz - az);
-    const n = Math.max(1, Math.round(len / kit.step));
+  // Walk the polyline by arc length (legs may be much shorter than the spacing).
+  const cum: number[] = [0];
+  for (let i = 1; i < points.length; i++) cum.push(cum[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
+  const total = cum[cum.length - 1];
+  const closed = points.length > 2 && Math.hypot(points[0][0] - points[points.length - 1][0], points[0][1] - points[points.length - 1][1]) < 0.01;
+  const n = Math.max(1, Math.round(total / kit.step));
+  let leg = 1;
+  const at = (d: number) => {
+    while (leg < points.length - 1 && cum[leg] < d) leg++;
+    while (leg > 1 && cum[leg - 1] > d) leg--;
+    const [ax, az] = points[leg - 1];
+    const [bx, bz] = points[leg];
+    const l = cum[leg] - cum[leg - 1] || 1;
+    const t = Math.max(0, Math.min(1, (d - cum[leg - 1]) / l));
     const yaw = Math.atan2(bx - ax, bz - az);
     let nx = Math.cos(yaw);
     let nz = -Math.sin(yaw);
@@ -169,26 +178,27 @@ function edgeChunks(kind: string, points: XZ[], solid: boolean, seed: number): {
       nx = -nx;
       nz = -nz;
     }
-    for (let k = 0; k <= n; k++) {
-      if (k === n && i < points.length - 1) continue; // corner shared with the next leg
-      const t = k / n;
-      const j = (rand() - 0.5) * 2 * kit.jitter;
-      const x = ax + (bx - ax) * t + nx * j;
-      const z = az + (bz - az) * t + nz * j;
-      place(kit.props[Math.floor(rand() * kit.props.length)], x, z, (kit.along ? yaw + Math.PI / 2 : rand() * Math.PI * 2) + (rand() - 0.5) * 0.3, 0.85 + rand() * 0.35);
-      cur.onLine.push({ x, z });
-      if (solid && kind === 'trees') {
-        // The forest continues outside the barrier: a staggered back row (never reachable).
-        const o = 1.5 + rand() * 0.6;
-        const s2 = (k + 0.5) / n;
-        if (s2 <= 1) place(rand() < 0.8 ? 'pineSnowy' : 'bush', ax + (bx - ax) * s2 + nx * o, az + (bz - az) * s2 + nz * o, rand() * 6.28, 0.95 + rand() * 0.4);
-      }
-      run += kit.step;
-      if (run >= 12) {
-        chunks.push(cur);
-        cur = { roots: [], onLine: [] };
-        run = 0;
-      }
+    return { x: ax + (bx - ax) * t, z: az + (bz - az) * t, yaw, nx, nz };
+  };
+  for (let k = 0; k <= n; k++) {
+    if (k === n && closed) break; // the loop's end is its start
+    const q = at((k / n) * total);
+    // Solid tree lines lean outward (canopies must not overhang the walkable side by more than a hand).
+    const j = solid && kind === 'trees' ? rand() * kit.jitter : (rand() - 0.5) * 2 * kit.jitter;
+    const x = q.x + q.nx * j;
+    const z = q.z + q.nz * j;
+    const sc = solid && kind === 'trees' ? 0.62 + rand() * 0.16 : 0.85 + rand() * 0.35;
+    place(kit.props[Math.floor(rand() * kit.props.length)], x, z, (kit.along ? q.yaw + Math.PI / 2 : rand() * Math.PI * 2) + (rand() - 0.5) * 0.3, sc);
+    cur.onLine.push({ x, z });
+    if (solid && kind === 'trees' && k < n) {
+      // The forest continues outside the barrier: a staggered back row (never reachable).
+      const b = at(((k + 0.5) / n) * total);
+      const o = 1.3 + rand() * 0.5;
+      place(rand() < 0.8 ? 'pineSnowy' : 'bush', b.x + b.nx * o, b.z + b.nz * o, rand() * 6.28, 0.95 + rand() * 0.4);
+    }
+    if (cur.roots.length >= 18) {
+      chunks.push(cur);
+      cur = { roots: [], onLine: [] };
     }
   }
   if (cur.roots.length) chunks.push(cur);
@@ -527,6 +537,12 @@ export class DressingView {
     const e = new THREE.Euler();
     const v = new THREE.Vector3();
     const sc = new THREE.Vector3();
+    // The valley's outer tree line (the longest solid trees edge) bounds the open snow.
+    const loops = data.dressing.flatMap((a) => (a.edges ?? []).filter((e) => e.solid && e.kind === 'trees').map((e) => e.points));
+    const loop = loops.sort((p, q) => q.length - p.length)[0] ?? null;
+    const OB = loop
+      ? loop.reduce((m, [x, z]) => ({ x0: Math.min(m.x0, x), x1: Math.max(m.x1, x), z0: Math.min(m.z0, z), z1: Math.max(m.z1, z) }), { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity })
+      : { x0: 0, x1: 0, z0: 0, z1: 0 };
     for (const s of SCATTER) {
       const def = getScatterMesh(s.kind);
       const im = new THREE.InstancedMesh(def.geometry, def.material, s.n);
@@ -541,11 +557,11 @@ export class DressingView {
       for (let tries = 0; n < total && tries < total * 12; tries++) {
         let x: number;
         let z: number;
-        if (tries % 5 < 2) {
+        if (loop && tries % 5 < 2) {
           // The open snow between the yards, out to the valley's tree line.
           x = OB.x0 + rand() * (OB.x1 - OB.x0);
           z = OB.z0 + rand() * (OB.z1 - OB.z0);
-          if (!inBarrier(x, z)) continue;
+          if (!inLoop(loop, x, z)) continue;
         } else {
           const r = rects[Math.floor(rand() * rects.length)];
           x = r.x0 - 4 + rand() * (r.x1 - r.x0 + 8);

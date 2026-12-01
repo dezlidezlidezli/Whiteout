@@ -19,7 +19,7 @@ import { WorldView } from './world';
 import { DressingView, skipCampFloor } from './dressing';
 import { SurfaceMap } from './surface';
 import { CollisionDebug } from './debugcol';
-import { wallSolids } from '../data';
+import { edgeCircles, wallSolids } from '../data';
 import { ConveyorView } from './conveyors';
 import { PloughView } from './plough';
 import { RescueView } from './rescue';
@@ -601,6 +601,11 @@ export class View {
         if (!inPlug(x, z, 0.05)) undrawn.push({ x: +x.toFixed(2), z: +z.toFixed(2) });
       }
     }
+    const circles = edgeCircles(this.data.dressing);
+    for (const c of circles) {
+      solidSamples++;
+      if (!nearEdge(c.x, c.z)) undrawn.push({ x: +c.x.toFixed(2), z: +c.z.toFixed(2) });
+    }
     for (const w of solids) {
       const long = w.hw >= w.hd;
       const half = (long ? w.hw : w.hd) - 0.15;
@@ -630,7 +635,7 @@ export class View {
     // Every solid-edge prop stands inside its band; every plug's footprint lies on its solid.
     for (const e of edgeProps) {
       drawnSamples++;
-      if (!solids.some((w) => Math.abs(e.x - w.x) <= w.hw + 0.05 && Math.abs(e.z - w.z) <= w.hd + 0.05)) unsolid.push({ x: +e.x.toFixed(2), z: +e.z.toFixed(2) });
+      if (!solids.some((w) => Math.abs(e.x - w.x) <= w.hw + 0.05 && Math.abs(e.z - w.z) <= w.hd + 0.05) && !circles.some((c) => Math.hypot(e.x - c.x, e.z - c.z) <= c.r + 0.05)) unsolid.push({ x: +e.x.toFixed(2), z: +e.z.toFixed(2) });
     }
     for (const q of plugs) {
       const c = Math.cos(q.rot);
