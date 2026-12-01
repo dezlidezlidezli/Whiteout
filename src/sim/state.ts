@@ -401,6 +401,14 @@ export function normalizeState(s: SimState, data: GameData): void {
   s.season = s.season ?? 1;
   s.totals = { ...createTotals(), ...(s.totals ?? {}) };
   // Quest chain re-anchoring: keep the player on the same quest even if quests were inserted before it.
+  // A save that lost track of its quest (no id, index out of range): carry on after the last pad quest done.
+  if (!s.quest || (!s.quest.id && !(typeof s.quest.index === 'number' && s.quest.index >= 0 && s.quest.index < data.quests.length))) {
+    let last = -1;
+    data.quests.forEach((q, k) => {
+      if (q.goal.type === 'pad' && s.pads[q.goal.pad]?.done) last = k;
+    });
+    s.quest = { index: last + 1, base: 0 };
+  }
   // A quest of a mechanic switched off here moves on to the next quest that exists.
   if (s.quest.id) {
     const i = anchorQuest(data, s.quest.id);

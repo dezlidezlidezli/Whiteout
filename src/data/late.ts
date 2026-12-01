@@ -93,7 +93,7 @@ const LAKE_STATIONS: StationDef[] = [
     id: 'logRack', type: 'pile', area: 'frozenLake', name: 'Log rack', model: 'woodPile', x: 9.6, z: 1.4,
     solid: { r: 0.7 }, reach: 1.8, item: 'log', cap: 40, start: 0, refill: 0, accepts: true, unlockedBy: 'pad_courier',
   },
-  { id: 'shelfLake', type: 'shelf', area: 'frozenLake', name: 'Bin', model: 'barrel', x: 9.4, z: 6.6, rot: Math.PI / 2,
+  { id: 'shelfLake', type: 'shelf', area: 'frozenLake', name: 'Bin', model: 'barrel', x: 9.2, z: 6.0, rot: Math.PI / 2,
     solid: { r: 0.45 }, reach: 1.7 },
   lateCounter({
     id: 'lakeCounterA', area: 'frozenLake', name: 'Lakeside counter', x: 13.6, z: 7.3, item: 'smokedFish', facing: 'south',

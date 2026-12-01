@@ -7,7 +7,7 @@ export const QUESTS: QuestDef[] = [
   // ---- Kettle Yard ----
   { id: 'q_fish', text: 'Grab fish from the crate', goal: { type: 'stat', stat: 'pickup.fish', n: 3 },
     guide: { type: 'station', id: 'crateA' }, reward: 0 },
-  { id: 'q_catch', text: 'Catch fish at the stream', goal: { type: 'stat', stat: 'harvest.fish', n: 6 },
+  { id: 'q_catch', text: 'Catch 3 fish at the stream', goal: { type: 'stat', stat: 'harvest.fish', n: 3 },
     guide: { type: 'harvest', tag: 'stream' }, reward: 0, hint: 'Stand by a fishing hole to fish' },
   { id: 'q_cook', text: 'Cook stew in the kettle', goal: { type: 'stat', stat: 'craft.stew', n: 3 },
     guide: { type: 'produce', item: 'stew' }, reward: 0 },

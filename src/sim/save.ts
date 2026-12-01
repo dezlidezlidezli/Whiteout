@@ -3,6 +3,17 @@ import { SAVE_VERSION, type SimState } from './state';
 /** The v1 quest chain, frozen: v1 saves stored only a quest index (v2 also stores the quest id). */
 const V1_QUEST_IDS = ['q_fish', 'q_cook', 'q_serve3', 'q_pack1', 'q_kettleB', 'q_serve12', 'q_counterB', 'q_pop10', 'q_porter', 'q_beltA', 'q_crateB', 'q_pack2', 'q_pop25', 'q_cook_hire', 'q_hearth2', 'q_chop', 'q_fuel', 'q_sawmill', 'q_planks', 'q_cabin1', 'q_pack3', 'q_axe', 'q_pots', 'q_pop45', 'q_lumberjack', 'q_boots', 'q_cabin2', 'q_woodbelt', 'q_pop70', 'q_stoker', 'q_cabin3', 'q_hearth3', 'q_more'];
 
+/** The very first builds' chain had no sharpened axe (their saves have no pad_axe entry). */
+const V1_FIRST_IDS = V1_QUEST_IDS.filter((q) => q !== 'q_axe');
+
+function v1QuestId(s: any): string | undefined {
+  const i = s.quest?.index;
+  if (typeof i !== 'number') return undefined; // inferred from the pads done (normalizeState)
+  const list = s.pads && !('pad_axe' in s.pads) ? V1_FIRST_IDS : V1_QUEST_IDS;
+  const id = list[i];
+  return id === 'q_more' ? 'q_lakefish' : id;
+}
+
 /** Migrations keyed by the version they upgrade FROM. Each returns state at version+1. */
 const MIGRATIONS: Record<number, (s: any) => any> = {
   // v1 → v2: Areas 3–5, finale and Open Season. The quest index is re-anchored by id (normalizeState);
@@ -11,7 +22,7 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
     ...s,
     version: 2,
     relocatePlayer: true, // the world layout changed in v2 (compact walled yards)
-    quest: { ...s.quest, id: V1_QUEST_IDS[s.quest?.index] === 'q_more' ? 'q_lakefish' : V1_QUEST_IDS[s.quest?.index] },
+    quest: { ...s.quest, id: v1QuestId(s) },
     beacon: 0,
     finale: { phase: 'none', t: 0, progress: 0 },
     tools: { ...(s.pads?.pad_axe?.done ? { axe: 1 } : {}), ...(s.pads?.pad_pots?.done ? { kettle: 1 } : {}) },

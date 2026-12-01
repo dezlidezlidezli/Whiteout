@@ -455,6 +455,49 @@ for (const [name, data] of CONFIGS) describe(`world layout: ${name}`, () => {
       expect(ok, `${s.id} usable off the ice`).toBe(true);
     }
   });
+  it('clipping classes: clutter vs stations/pads, wall posts vs pads, station zones vs walls, orphan solids', () => {
+    const bad: string[] = [];
+    const walls = wallSolids(D.dressing.map((a) => ({ ...a, edges: [] })));
+    const bd = (x: number, z: number, b: { x: number; z: number; hw: number; hd: number }) => Math.hypot(Math.max(Math.abs(x - b.x) - b.hw, 0), Math.max(Math.abs(z - b.z) - b.hd, 0));
+    // 1. Clutter zones (view scatter: rock piles, barrels) never cover a station, node, pad or landmark.
+    for (const a of D.dressing) {
+      for (const c of a.clutterZones) {
+        const inZone = (x: number, z: number, r: number) => Math.abs(x - c.x) < c.w / 2 + r && Math.abs(z - c.z) < c.d / 2 + r;
+        for (const st of D.stations) if (inZone(st.x, st.z, R((st as { model?: string }).model ?? '', 0.8) * 0.8)) bad.push(`clutter ${a.area}/${c.theme} on ${st.id}`);
+        for (const p of D.pads) if (inZone(p.x, p.z, FOOTPRINT.pad * 0.8)) bad.push(`clutter ${a.area}/${c.theme} on ${p.id}`);
+      }
+      // Landmarks never stand on a station's or pad's footprint either (lamp posts on a fishing hole).
+      for (const l of a.landmarks) {
+        for (const st of D.stations) if (Math.hypot(st.x - l.x, st.z - l.z) < R((st as { model?: string }).model ?? '', 0.8) + 0.3) bad.push(`landmark ${l.prop} on ${st.id}`);
+      }
+    }
+    // 2. Wall posts (drawn at every wall vertex and end) never stand on a pad.
+    for (const a of D.dressing) for (const w of a.walls) for (const [x, z] of w.points) {
+      for (const p of D.pads) if (Math.hypot(p.x - x, p.z - z) < FOOTPRINT.pad + 0.4) bad.push(`wall post (${x}, ${z}) on ${p.id}`);
+    }
+    for (const p of D.pads) for (const b of walls) if (bd(p.x, p.z, b) < FOOTPRINT.pad) bad.push(`wall through ${p.id}`);
+    // 3. A station's zone (its reach) is never cut by a wall: the player can stand all round its front.
+    for (const st of D.stations) {
+      if (st.type === 'counter' || st.type === 'node') continue;
+      let cut = 0;
+      for (let k = 0; k < 16; k++) {
+        const ang = (k / 16) * Math.PI * 2;
+        const x = st.x + Math.cos(ang) * (st.reach - 0.3);
+        const z = st.z + Math.sin(ang) * (st.reach - 0.3);
+        if (walls.some((b) => bd(x, z, b) < 0.2)) cut++;
+      }
+      if (cut > (st.type === 'shelf' ? 0 : 6)) bad.push(`${st.id}'s zone cut by a wall (${cut}/16)`);
+    }
+    // 4. Orphan solids: a decor solid sits under its prop and is no bigger than what is drawn.
+    for (const d of D.decor) {
+      if (!d.solid) continue;
+      const r = 'r' in d.solid ? d.solid.r : Math.max(d.solid.hw, d.solid.hd);
+      const fp = R(d.model, 0.8) * (d.scale ?? 1);
+      if (r > fp + 0.3 && d.model !== 'fallenLog' && d.model !== 'cabin') bad.push(`${d.id} (${d.model}) solid ${r.toFixed(2)} wider than its drawing ${fp.toFixed(2)}`);
+    }
+    expect(bad).toEqual([]);
+  });
+
   it('small props are never a surprise: every instance of a model is solid alike, or walk-through', () => {
     for (const d of D.decor) {
       const r = PROP_SOLID[d.model];
