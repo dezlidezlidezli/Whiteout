@@ -25,6 +25,7 @@ import { PloughView } from './plough';
 import { RescueView } from './rescue';
 import { SkateView } from './skate';
 import { CookingView } from './cooking';
+import { Horizon } from './horizon';
 import { clearSeeSubject, setSeeSubject } from './occlude';
 import { Sky } from './sky';
 
@@ -246,6 +247,8 @@ export class View {
     this.prints = new Footprints(this.scene);
     this.arrow = new GuideArrow(this.scene);
     this.sky = new Sky(this.scene, fogC);
+    // Beyond the valley: snowfield, forest silhouettes and ridgelines (no hard world edge from any camera).
+    new Horizon(this.scene, this.data.bounds);
     this.playerRing = makePlayerRing();
     this.scene.add(this.playerRing);
     this.setSim(sim);

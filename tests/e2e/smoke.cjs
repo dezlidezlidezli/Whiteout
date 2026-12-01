@@ -208,6 +208,10 @@ function assert(cond, msg) {
   assert(!after.lost && after.calls > 10, 'rendering recovers after context restore (' + after.calls + ' calls)');
   await shot('07-after-context-restore');
 
+  // ---- the Icebound huddle never interpenetrates
+  const ov = await fk(() => __fk.view.debugCrowdOverlap());
+  assert(ov.overlaps === 0, 'no two Icebound bodies intersect (' + ov.bodies + ' bodies, ' + ov.overlaps + ' overlapping pairs)');
+
   // ---- frame budget: steady-state never runs more than 4 sim steps in a frame, and the
   // per-frame JS (sim + view logic + HUD, GL submit excluded) stays well inside a 60 Hz frame.
   await fk(() => {
