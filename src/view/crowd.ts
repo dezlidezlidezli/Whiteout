@@ -31,6 +31,9 @@ interface Villager {
 
 /** Personal radius of a frozen body (crowd mesh footprint ~0.5 m wide at scale 1). */
 const BODY_R = 0.28;
+const FROZEN_CAP = 560;
+/** After the Long Night the queues are ordinary cold travellers: coats muted towards winter grey-blue. */
+const WINTER = new THREE.Color(0x8a96aa);
 interface CustView { yaw: number; seen: number; ox?: number; oz?: number }
 interface Body { st: CustView; x: number; z: number; bx: number; bz: number; y: number; yaw: number; tilt: number; sc: number; sy: number; tint: number; r: number; shx?: number }
 
@@ -56,6 +59,8 @@ export class Crowd {
   /** Per-customer view state (thaw start time, last pos for facing). */
   private cust = new Map<number, CustView>();
   private huddle: Body[] = [];
+  /** Queue bodies actually drawn last frame (e2e: equals the queued customers). */
+  queueDrawn = 0;
   private grid = new Map<number, number[]>();
   private data: GameData;
 
@@ -64,8 +69,10 @@ export class Crowd {
     this.maxVillagers = maxVillagers;
     const f = getCrowdMesh('frozen');
     const t = getCrowdMesh('thawed');
-    this.frozen = new THREE.InstancedMesh(f.geometry, f.material, 260);
-    this.thawed = new THREE.InstancedMesh(t.geometry, t.material, maxVillagers + 200);
+    // Generous caps: every queue in the valley can be full at once (Open Season), and nothing past a cap
+    // is ever counted as drawn (a count beyond the buffer would make the whole mesh fail to draw).
+    this.frozen = new THREE.InstancedMesh(f.geometry, f.material, FROZEN_CAP);
+    this.thawed = new THREE.InstancedMesh(t.geometry, t.material, maxVillagers + FROZEN_CAP);
     for (const im of [this.frozen, this.thawed]) {
       im.count = 0;
       im.castShadow = false; // cheap blob shadows instead (see `blobs`)
@@ -73,7 +80,7 @@ export class Crowd {
       im.frustumCulled = false;
       parent.add(im);
     }
-    this.blobs = new THREE.InstancedMesh(blobGeometry(), blobMaterial(), 260 + maxVillagers + 200);
+    this.blobs = new THREE.InstancedMesh(blobGeometry(), blobMaterial(), FROZEN_CAP * 2 + maxVillagers);
     this.blobs.count = 0;
     this.blobs.frustumCulled = false;
     this.blobs.renderOrder = 1;
@@ -290,10 +297,24 @@ export class Crowd {
     // Relax the huddle: personal radius per body, a few cheap separation passes over a spatial hash; the
     // offsets persist per person (st.ox/oz) so the crowd settles instead of jittering. Shiver stays inside it.
     this.relax(nh);
+    // Dawn (after the finale): nobody is frozen any more. The queue is drawn with the thawed mesh, in muted
+    // winter coats, swaying gently instead of shivering.
+    const dawn = (s as { finale?: { phase?: string } }).finale?.phase === 'done';
+    this.queueDrawn = 0;
     for (let i = 0; i < nh; i++) {
       const q = this.huddle[i];
-      this.put(this.frozen, nf++, q.x + (q.shx ?? 0), q.y, q.z, q.yaw, q.tilt, q.sc, q.sy);
-      this.frozen.setColorAt(nf - 1, _c.setHex(q.tint));
+      if (dawn) {
+        const look = hash01(i * 13 + 5);
+        if (this.put(this.thawed, nt, q.x, q.y, q.z, q.yaw, q.tilt * 0.3, q.sc, 1)) {
+          this.thawed.setColorAt(nt, _c.setHex(COATS[Math.floor(look * COATS.length) % COATS.length]).lerp(WINTER, 0.45));
+          nt++;
+          this.queueDrawn++;
+        }
+      } else if (this.put(this.frozen, nf, q.x + (q.shx ?? 0), q.y, q.z, q.yaw, q.tilt, q.sc, q.sy)) {
+        this.frozen.setColorAt(nf, _c.setHex(q.tint));
+        nf++;
+        this.queueDrawn++;
+      }
     }
     if (s.tick % 120 === 0) for (const [id, st] of this.cust) if (st.seen !== seen) this.cust.delete(id);
 
@@ -392,8 +413,8 @@ export class Crowd {
       this.put(this.thawed, nt++, v.x, bob + hop + cheer + waveHop - (sitting ? 0.12 : 0), v.z, v.yaw, waddle, 1, sitting ? 0.8 : 1);
       this.thawed.setColorAt(nt - 1, v.color);
     }
-    this.frozen.count = nf;
-    this.thawed.count = nt;
+    this.frozen.count = Math.min(nf, this.frozen.instanceMatrix.count);
+    this.thawed.count = Math.min(nt, this.thawed.instanceMatrix.count);
     this.blobs.count = this.nb;
     this.blobs.instanceMatrix.needsUpdate = true;
     this.nb = 0;
@@ -407,8 +428,8 @@ export class Crowd {
     return this.frozen.count + this.thawed.count;
   }
 
-  private put(im: THREE.InstancedMesh, i: number, x: number, y: number, z: number, yaw: number, roll: number, scale: number, squash = 1): void {
-    if (i >= im.instanceMatrix.count) return;
+  private put(im: THREE.InstancedMesh, i: number, x: number, y: number, z: number, yaw: number, roll: number, scale: number, squash = 1): boolean {
+    if (i >= im.instanceMatrix.count) return false;
     if (this.nb < this.blobs.instanceMatrix.count) {
       const bs = scale * (1 - Math.min(0.5, y * 0.8));
       _m.makeScale(bs, 1, bs).setPosition(x, this.groundAt(x, z) + 0.03, z);
@@ -420,6 +441,7 @@ export class Crowd {
     _s.set(scale, scale * squash, scale);
     _m.compose(_v, _q, _s);
     im.setMatrixAt(i, _m);
+    return true;
   }
 }
 

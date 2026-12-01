@@ -776,6 +776,29 @@ export class View {
     return { trees: this.world.treeChecks.length, wide: wide.slice(0, 20) };
   }
 
+  /** Debug/e2e: for every gateway with an arch, how far the arch stands from the gate midpoint and its yaw error. */
+  debugGateArches(): { area: string; off: number; yawErr: number }[] {
+    const out: { area: string; off: number; yawErr: number }[] = [];
+    for (const g of this.data.gates) {
+      const mx = (g.a.x + g.b.x) / 2;
+      const mz = (g.a.z + g.b.z) / 2;
+      let best: { x: number; z: number; yaw: number } | null = null;
+      for (const q of this.dressing.archDraws) if (!best || Math.hypot(q.x - mx, q.z - mz) < Math.hypot(best.x - mx, best.z - mz)) best = q;
+      if (!best || Math.hypot(best.x - mx, best.z - mz) > 7) continue;
+      const want = -Math.atan2(g.b.z - g.a.z, g.b.x - g.a.x);
+      let d = Math.abs(((best.yaw - want) % Math.PI) + Math.PI) % Math.PI;
+      d = Math.min(d, Math.PI - d);
+      out.push({ area: g.area, off: +Math.hypot(best.x - mx, best.z - mz).toFixed(2), yawErr: +((d * 180) / Math.PI).toFixed(1) });
+    }
+    return out;
+  }
+
+  /** Debug/e2e: crowd bodies drawn vs blob shadows vs the sim's queued customers (must all agree). */
+  debugCrowdCounts(): { bodies: number; blobs: number; queued: number; queueDrawn: number } {
+    const c = this.crowd as unknown as { frozen: THREE.InstancedMesh; thawed: THREE.InstancedMesh; blobs: THREE.InstancedMesh; queueDrawn: number };
+    return { bodies: c.frozen.count + c.thawed.count, blobs: c.blobs.count, queued: this.sim.state.customers.filter((x) => x.phase === 'queue').length, queueDrawn: c.queueDrawn };
+  }
+
   /** Debug/e2e: Icebound bodies drawn and how many pairs visibly interpenetrate. */
   debugCrowdOverlap(): { bodies: number; overlaps: number } {
     return this.crowd.debugOverlap();

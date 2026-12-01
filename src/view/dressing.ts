@@ -314,6 +314,20 @@ function wallSides(points: XZ[], hearth: { x: number; z: number }): { snowSide: 
   return { snowSide: s, railSide: s === 1 ? -1 : 1 };
 }
 
+/** The gateway whose midpoint is nearest (x, z), within 7 m. */
+function nearestGate(data: GameData, x: number, z: number): { a: { x: number; z: number }; b: { x: number; z: number } } | null {
+  let best: { a: { x: number; z: number }; b: { x: number; z: number } } | null = null;
+  let bd = 7;
+  for (const g of (data as { gates?: { a: { x: number; z: number }; b: { x: number; z: number } }[] }).gates ?? []) {
+    const d = Math.hypot((g.a.x + g.b.x) / 2 - x, (g.a.z + g.b.z) / 2 - z);
+    if (d < bd) {
+      bd = d;
+      best = g;
+    }
+  }
+  return best;
+}
+
 function segDist(px: number, pz: number, a: XZ, b: XZ): number {
   const dx = b[0] - a[0];
   const dz = b[1] - a[1];
@@ -348,6 +362,8 @@ export class DressingView {
   readonly edgeDraws: { x: number; z: number; solid: boolean }[] = [];
   /** Every free-standing dressing prop (landmarks, clutter, posts, rink lanterns) with its footprint radius. */
   readonly propDraws: { name: string; x: number; z: number; r: number }[] = [];
+  /** Where every gate arch was drawn (centre and yaw; its span runs along local x). */
+  readonly archDraws: { x: number; z: number; yaw: number }[] = [];
   readonly mask: SnowMask;
   private data: GameData;
 
@@ -479,6 +495,23 @@ export class DressingView {
         const o = createProp(l.prop, { seed: l.seed ?? 0 });
         o.position.set(l.x, 0, l.z);
         o.rotation.y = l.yaw ?? 0;
+        if (l.prop === 'woodenArch') {
+          // A gate arch stands exactly on its gateway: centred on the gate's midpoint, spanning a→b (posts at
+          // the wall ends where the opening allows), whatever the landmark's authored position.
+          const g = nearestGate(data, l.x, l.z);
+          if (g) {
+            const mx = (g.a.x + g.b.x) / 2;
+            const mz = (g.a.z + g.b.z) / 2;
+            const span = Math.hypot(g.b.x - g.a.x, g.b.z - g.a.z);
+            o.position.set(mx, 0, mz);
+            o.rotation.y = -Math.atan2(g.b.z - g.a.z, g.b.x - g.a.x);
+            const w = (o.userData.width as number | undefined) ?? 4.4;
+            o.scale.set(Math.max(0.8, Math.min(1.6, span / w)), 1, 1);
+          }
+          this.archDraws.push({ x: o.position.x, z: o.position.z, yaw: o.rotation.y });
+          solidRoots.push(o);
+          continue;
+        }
         if (placeOk(o, l.prop)) solidRoots.push(o);
       }
       // Themed clutter: props hug the zone's wall-side edge, facing into the yard.
