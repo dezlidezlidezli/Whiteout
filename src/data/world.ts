@@ -137,7 +137,7 @@ function pines(): StationDef[] {
       const z = gz + (r() - 0.5) * 0.5;
       out.push({
         id: `pine${i++}`, type: 'node', area: 'pinewood', name: 'Pine', model: 'pine', x, z, rot: r() * Math.PI * 2,
-        solid: { r: 0.42 }, reach: 1.45, tag: 'pine', item: 'log', hitTime: 0.42, yieldPerHit: 1, hits: 3,
+        solid: { r: 0.85 }, reach: 1.75, tag: 'pine', item: 'log', hitTime: 0.42, yieldPerHit: 1, hits: 3,
         regrow: 16, groundCap: 6,
       });
     }

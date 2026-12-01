@@ -22,7 +22,7 @@ export const PROP_SOLID: Record<string, number> = {
   statue: 0.5, iceSculpture: 0.5, monument: 0.6, foundBoard: 0.3, capstan: 0.45, mineLift: 0.5,
   lantern: 0, festivalLamp: 0, signpost: 0,
   // The storm fringe (fringe.ts): pines, boulders, stumps and landmarks are solid where they are drawn.
-  pineSnowy: 0.45, rock: 0.6, snowyBoulderCluster: 0.9, stump: 0.35, iceShards: 0.4, watchTower: 0.7, well: 0.75, campfireRing: 0.9,
+  pineSnowy: 0.85, rock: 0.6, snowyBoulderCluster: 0.9, stump: 0.35, iceShards: 0.4, watchTower: 0.7, well: 0.75, campfireRing: 0.9,
 };
 /** Apply PROP_SOLID to every decor entry of those models. */
 export function applyPropSolids<T extends { model: string; scale?: number; solid?: { r: number } | { hw: number; hd: number } }>(decor: T[]): T[] {

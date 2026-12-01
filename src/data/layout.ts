@@ -8,7 +8,7 @@ import { FOOTPRINT, FROST_WALL_HALF, segDist } from './declutter';
 import type { AreaId, CounterDef, DecorDef, GameData, Rect, StationDef, Vec2 } from './types';
 
 /** Current world-layout revision (see GameData.layoutRev). 2 = compact yards, 3 = village camp. */
-export const LAYOUT_REV = 6;
+export const LAYOUT_REV = 7;
 
 /** World offset of each area's authored coordinates. */
 export const AREA_OFFSET: Record<AreaId, Vec2> = {
