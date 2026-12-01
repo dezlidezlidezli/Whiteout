@@ -749,6 +749,26 @@ export class View {
     return this.skate ? this.skate.debug() : null;
   }
 
+  /** Debug/e2e: dressing props whose footprint overlaps a pad, a harvest node or a station footprint (must be none). */
+  debugPropClash(): { props: number; clashes: { name: string; x: number; z: number; on: string }[] } {
+    const clashes: { name: string; x: number; z: number; on: string }[] = [];
+    for (const q of this.dressing.propDraws) {
+      for (const p of this.data.pads) if (Math.abs(q.x - p.x) < 1.0 + q.r * 0.8 && Math.abs(q.z - p.z) < 1.0 + q.r * 0.8) clashes.push({ name: q.name, x: q.x, z: q.z, on: p.id });
+      for (const s of this.data.stations) {
+        const sr = s.type === 'node' ? 0.9 : s.solid ? ('r' in s.solid ? s.solid.r : Math.max(s.solid.hw, s.solid.hd)) : 0.6;
+        if (Math.hypot(q.x - s.x, q.z - s.z) < sr + q.r * 0.8) clashes.push({ name: q.name, x: q.x, z: q.z, on: s.id });
+      }
+    }
+    // Data decor too (report only: placement is the data's), except flat ground decor.
+    for (const d of this.data.decor) {
+      if (/snowDrift|rugMat|gripMat|windGap|frostWall/.test(d.model)) continue;
+      const r = d.solid && 'r' in d.solid ? d.solid.r : 0.3;
+      for (const p of this.data.pads) if (Math.abs(d.x - p.x) < 1.0 + r && Math.abs(d.z - p.z) < 1.0 + r) clashes.push({ name: 'decor:' + d.model, x: d.x, z: d.z, on: p.id });
+      for (const s of this.data.stations) if (s.type === 'node' && Math.hypot(d.x - s.x, d.z - s.z) < 0.9 + r) clashes.push({ name: 'decor:' + d.model, x: d.x, z: d.z, on: s.id });
+    }
+    return { props: this.dressing.propDraws.length, clashes: clashes.slice(0, 30) };
+  }
+
   /** Debug/e2e: Icebound bodies drawn and how many pairs visibly interpenetrate. */
   debugCrowdOverlap(): { bodies: number; overlaps: number } {
     return this.crowd.debugOverlap();

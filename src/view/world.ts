@@ -6,6 +6,7 @@ import type { DecorDef, GameData, ItemKind, StationDef } from '../data/types';
 import type { NodeState, Sim } from '../sim';
 import { PropInstancer, trs } from './instancer';
 import { createProp } from './models';
+import { PROP_SOLID } from '../data';
 import { makeSeeThrough } from './occlude';
 
 export interface StationView {
@@ -106,6 +107,8 @@ function boardedHatch(w: number, d: number): THREE.Object3D {
   return g;
 }
 
+const _sx = new THREE.Matrix4();
+
 const ghostMat = new THREE.MeshStandardMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.28, emissive: 0x6aa8ff, emissiveIntensity: 0.25, depthWrite: false });
 
 export class WorldView {
@@ -204,7 +207,17 @@ export class WorldView {
       // Decor never casts real shadows (draw-call budget); stations, trees, tents and characters do.
       const inst = new PropInstancer(this.root, model, { seed: Number(variant) + 1 }, list.length, { cast: false, receive: !far || model !== 'pineSnowy' });
       void far;
-      list.forEach((d, i) => inst.set(i, trs(_m, d.x, 0, d.z, d.rot ?? 0, d.scale ?? 1)));
+      list.forEach((d, i) => {
+        trs(_m, d.x, 0, d.z, d.rot ?? 0, d.scale ?? 1);
+        // Pines where people walk: taller and narrower, so the canopy at player height is no wider than the
+        // trunk's solid (+ a hand) and nobody seems to walk through branches. The far forest keeps its shape.
+        if (model === 'pineSnowy' && !d.id.startsWith('tree')) {
+          const solidR = (d.solid && 'r' in d.solid ? d.solid.r : PROP_SOLID.pineSnowy ?? 0.45) / (d.scale ?? 1);
+          const xz = Math.max(0.5, Math.min(1, (solidR + 0.3) / 1.35));
+          _m.multiply(_sx.makeScale(xz, 1.25, xz));
+        }
+        inst.set(i, _m);
+      });
       inst.commit();
     }
 

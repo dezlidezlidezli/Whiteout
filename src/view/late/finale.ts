@@ -292,16 +292,18 @@ export class FinaleDirector implements LatePart, MoodSource {
     const t1 = L + D + 4.4;
     areas.forEach((a, i) => {
       const T = t0 + ((t1 - t0) * (i + 0.5)) / Math.max(1, areas.length);
-      // Frame the whole yard: centre and size from its walkable rects.
+      // Frame the yard's work loop: centre and size from its stations (falls back to the area rects).
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-      for (const r of a.rects) {
-        x0 = Math.min(x0, r.x0);
-        x1 = Math.max(x1, r.x1);
-        z0 = Math.min(z0, r.z0);
-        z1 = Math.max(z1, r.z1);
+      const pts = data.stations.filter((st) => st.area === a.id).map((st) => ({ x: st.x, z: st.z }));
+      if (pts.length < 2) for (const r of a.rects) pts.push({ x: r.x0, z: r.z0 }, { x: r.x1, z: r.z1 });
+      for (const q of pts) {
+        x0 = Math.min(x0, q.x);
+        x1 = Math.max(x1, q.x);
+        z0 = Math.min(z0, q.z);
+        z1 = Math.max(z1, q.z);
       }
       const f = Number.isFinite(x0) ? new THREE.Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2) : new THREE.Vector3(a.focus.x, 0, a.focus.z);
-      const span = Number.isFinite(x0) ? Math.max(x1 - x0, (z1 - z0) * 0.8) : 18;
+      const span = Number.isFinite(x0) ? Math.max(x1 - x0 + 6, (z1 - z0 + 6) * 0.8) : 18;
       const dist = THREE.MathUtils.clamp(span * 0.85, 13, 30);
       // Linger over each yard: arrive, drift a little sideways, then move on.
       const slot = (t1 - t0) / Math.max(1, areas.length);

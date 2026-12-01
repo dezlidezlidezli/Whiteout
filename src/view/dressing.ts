@@ -344,6 +344,8 @@ export class DressingView {
   readonly wallDraws: { kind: 'fence' | 'palisade'; make: () => THREE.Object3D }[] = [];
   /** Where every edge prop stands on its line (for the drawn = solid check). */
   readonly edgeDraws: { x: number; z: number; solid: boolean }[] = [];
+  /** Every free-standing dressing prop (landmarks, clutter, posts, rink lanterns) with its footprint radius. */
+  readonly propDraws: { name: string; x: number; z: number; r: number }[] = [];
   readonly mask: SnowMask;
   private data: GameData;
 
@@ -360,6 +362,24 @@ export class DressingView {
       }
     }
     const belts: XZ[][] = data.links.map((l) => (l.path ?? []).map((p) => [p.x, p.z] as XZ));
+    // Nothing dressing places may sit on a pad, a harvest node or a station's footprint.
+    const onGameplay = (x: number, z: number, r: number) =>
+      data.pads.some((p) => Math.abs(x - p.x) < 1.0 + r && Math.abs(z - p.z) < 1.0 + r) ||
+      data.stations.some((s) => {
+        const sr = s.type === 'node' ? 0.9 : s.solid ? ('r' in s.solid ? s.solid.r : Math.max(s.solid.hw, s.solid.hd)) : 0.6;
+        return Math.hypot(x - s.x, z - s.z) < sr + r;
+      });
+    const footprint = (o: THREE.Object3D) => {
+      const bb = new THREE.Box3().setFromObject(o);
+      return Math.max(0.1, Math.min(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2);
+    };
+    /** Keep a dressing prop off the gameplay: record it, or drop it (returns false) when it would overlap. */
+    const placeOk = (o: THREE.Object3D, name: string): boolean => {
+      const r = footprint(o);
+      if (onGameplay(o.position.x, o.position.z, r * 0.8)) return false;
+      this.propDraws.push({ name, x: o.position.x, z: o.position.z, r });
+      return true;
+    };
     const blocked = (x: number, z: number, r: number) =>
       keepOut.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + r) ||
       belts.some((pts) => pts.some((_, i) => i > 0 && segDist(x, z, pts[i - 1], pts[i]) < 1.0 + r));
@@ -412,6 +432,7 @@ export class DressingView {
           const o = createProp('rinkLantern', { seed: k });
           o.position.set(x, 0, z);
           o.rotation.y = Math.atan2(-q.nx, -q.nz);
+          if (!placeOk(o, 'rinkLantern')) continue;
           solidRoots.push(o);
           lastX = x;
           lastZ = z;
@@ -447,7 +468,7 @@ export class DressingView {
         const o = createProp(l.prop, { seed: l.seed ?? 0 });
         o.position.set(l.x, 0, l.z);
         o.rotation.y = l.yaw ?? 0;
-        solidRoots.push(o);
+        if (placeOk(o, l.prop)) solidRoots.push(o);
       }
       // Themed clutter: props hug the zone's wall-side edge, facing into the yard.
       for (const z of a.clutterZones) {
@@ -481,7 +502,7 @@ export class DressingView {
           // Back to the wall, small jitter.
           const face = long ? (wallSide > 0 ? Math.PI : 0) : wallSide > 0 ? -Math.PI / 2 : Math.PI / 2;
           o.rotation.y = face + (rand() - 0.5) * 0.25;
-          solidRoots.push(o);
+          if (placeOk(o, 'clutter')) solidRoots.push(o);
         }
       }
 
@@ -494,7 +515,7 @@ export class DressingView {
         }
       });
       // Fence <-> palisade junctions get a sturdy post so the two read as one tidy enclosure.
-      solidRoots.push(...junctionPosts(a));
+      for (const o of junctionPosts(a)) if (placeOk(o, 'junctionPost')) solidRoots.push(o);
       // No computed fallback barriers: only drawn, data-authored solids block.
 
       const group = new THREE.Group();
