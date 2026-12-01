@@ -294,7 +294,8 @@ export class FinaleDirector implements LatePart, MoodSource {
       const T = t0 + ((t1 - t0) * (i + 0.5)) / Math.max(1, areas.length);
       // Frame the yard's work loop: centre and size from its stations (falls back to the area rects).
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-      const pts = data.stations.filter((st) => st.area === a.id).map((st) => ({ x: st.x, z: st.z }));
+      const findIds = new Set((data.mech?.finds ?? []).map((fd) => fd.id));
+      const pts = data.stations.filter((st) => st.area === a.id && !(st.unlockedBy && findIds.has(st.unlockedBy))).map((st) => ({ x: st.x, z: st.z }));
       if (pts.length < 2) for (const r of a.rects) pts.push({ x: r.x0, z: r.z0 }, { x: r.x1, z: r.z1 });
       for (const q of pts) {
         x0 = Math.min(x0, q.x);

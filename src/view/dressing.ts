@@ -107,6 +107,8 @@ function stripRects(points: XZ[], w: number): Rect[] {
   return out;
 }
 
+const DEBUG = typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug');
+
 /** Props for a data-authored edge run, spaced along the polyline with natural jitter. */
 const EDGE_KIT: Record<string, { props: string[]; step: number; jitter: number; along: boolean }> = {
   snowBank: { props: ['snowBank', 'snowBank', 'snowyBoulderCluster'], step: 3.4, jitter: 0.35, along: true },
@@ -377,6 +379,15 @@ export class DressingView {
     const placeOk = (o: THREE.Object3D, name: string): boolean => {
       const r = footprint(o);
       if (onGameplay(o.position.x, o.position.z, r * 0.8)) return false;
+      // Long props (arches, racks): their whole footprint keeps 0.4 m clear of every pad.
+      const bb = new THREE.Box3().setFromObject(o);
+      if (data.pads.some((p) => bb.min.x < p.x + 1.4 && bb.max.x > p.x - 1.4 && bb.min.z < p.z + 1.4 && bb.max.z > p.z - 1.4)) return false;
+      // Tall props just camera-side (+z) of a pad would stand in front of it on screen: keep them out of that shadow.
+      const h = bb.max.y;
+      if (h > 1.6 && data.pads.some((p) => bb.min.x < p.x + 1.1 && bb.max.x > p.x - 1.1 && bb.min.z > p.z && bb.min.z < p.z + 1.0 + h * 0.8)) {
+        if (DEBUG) console.info(`[dressing] skip ${name} at ${o.position.x.toFixed(1)},${o.position.z.toFixed(1)}: stands in front of a pad`);
+        return false;
+      }
       this.propDraws.push({ name, x: o.position.x, z: o.position.z, r });
       return true;
     };

@@ -759,9 +759,10 @@ export class View {
         if (Math.hypot(q.x - s.x, q.z - s.z) < sr + q.r * 0.8) clashes.push({ name: q.name, x: q.x, z: q.z, on: s.id });
       }
     }
-    // Data decor too (report only: placement is the data's), except flat ground decor.
+    // Data decor too (report only: placement is the data's), except flat ground decor and buildings a pad puts there.
     for (const d of this.data.decor) {
       if (/snowDrift|rugMat|gripMat|windGap|frostWall/.test(d.model)) continue;
+      if (d.unlockedBy && this.data.pads.some((p) => p.id === d.unlockedBy || p.effects.some((e) => e.type === 'unlock' && e.id === d.id))) continue;
       const r = d.solid && 'r' in d.solid ? d.solid.r : 0.3;
       for (const p of this.data.pads) if (Math.abs(d.x - p.x) < 1.0 + r && Math.abs(d.z - p.z) < 1.0 + r) clashes.push({ name: 'decor:' + d.model, x: d.x, z: d.z, on: p.id });
       for (const s of this.data.stations) if (s.type === 'node' && Math.hypot(d.x - s.x, d.z - s.z) < 0.9 + r) clashes.push({ name: 'decor:' + d.model, x: d.x, z: d.z, on: s.id });
