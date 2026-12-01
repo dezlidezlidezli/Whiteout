@@ -109,6 +109,54 @@ function boardedHatch(w: number, d: number): THREE.Object3D {
 
 const _sx = new THREE.Matrix4();
 
+/** Local vertices of a prop variant (cached), for measuring how wide a tree's canopy is at a height. */
+const vertCache = new Map<string, Float32Array>();
+function propVerts(model: string, seed: number): Float32Array {
+  const key = `${model}|${seed}`;
+  let v = vertCache.get(key);
+  if (!v) {
+    const o = createProp(model, { seed });
+    o.updateMatrixWorld(true);
+    const out: number[] = [];
+    const p = new THREE.Vector3();
+    o.traverse((c) => {
+      const m = c as THREE.Mesh;
+      if (!m.isMesh) return;
+      const pos = m.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        p.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+        out.push(p.x, p.y, p.z);
+      }
+    });
+    v = new Float32Array(out);
+    vertCache.set(key, v);
+  }
+  return v;
+}
+/** Widest horizontal reach of a prop's geometry between two local heights. */
+function reachBetween(model: string, seed: number, y0: number, y1: number): number {
+  const v = propVerts(model, seed);
+  let r = 0;
+  for (let i = 0; i < v.length; i += 3) if (v[i + 1] >= y0 && v[i + 1] <= y1) r = Math.max(r, Math.hypot(v[i], v[i + 2]));
+  return r;
+}
+/**
+ * Trees people walk past are drawn so the canopy at player height (0.3–1.7 m) is no wider than the trunk's
+ * solid (+0.1 m): narrower and a little taller. Returns the xz and y factors (on top of the uniform scale)
+ * and the drawn canopy radius at 1 m for the drawn-vs-solid check.
+ */
+export function treeFit(model: string, seed: number, scale: number, solidR: number): { xz: number; y: number; at1m: number } {
+  let xz = 1;
+  let y = 1;
+  for (let k = 0; k < 3; k++) {
+    const r = reachBetween(model, seed, 0.3 / (scale * y), 1.7 / (scale * y)) * scale;
+    xz = Math.max(0.35, Math.min(1, (solidR + 0.1) / Math.max(0.01, r)));
+    y = 1 + (1 - xz) * 0.6;
+  }
+  const at1m = reachBetween(model, seed, 0.8 / (scale * y), 1.2 / (scale * y)) * scale * xz;
+  return { xz, y, at1m };
+}
+
 const ghostMat = new THREE.MeshStandardMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.28, emissive: 0x6aa8ff, emissiveIntensity: 0.25, depthWrite: false });
 
 export class WorldView {
@@ -125,6 +173,9 @@ export class WorldView {
   private shelfMats: { mesh: THREE.Mesh; x: number; z: number }[] = [];
   private walls: WallView[] = [];
   private hatches: { id: string; obj: THREE.Object3D; hw: number; hd: number }[] = [];
+  /** Every drawn tree with its canopy radius at 1 m and its solid radius (drawn = solid e2e). */
+  readonly treeChecks: { id: string; x: number; z: number; drawn: number; solid: number }[] = [];
+  private nodeFit = new Map<string, { xz: number; y: number }>();
   private beltInst = new Map<string, PropInstancer>();
   private hearthObj: THREE.Object3D | null = null;
   private hearthLevel = 0;
@@ -211,10 +262,12 @@ export class WorldView {
         trs(_m, d.x, 0, d.z, d.rot ?? 0, d.scale ?? 1);
         // Pines where people walk: taller and narrower, so the canopy at player height is no wider than the
         // trunk's solid (+ a hand) and nobody seems to walk through branches. The far forest keeps its shape.
-        if (model === 'pineSnowy' && !d.id.startsWith('tree')) {
-          const solidR = (d.solid && 'r' in d.solid ? d.solid.r : PROP_SOLID.pineSnowy ?? 0.45) / (d.scale ?? 1);
-          const xz = Math.max(0.5, Math.min(1, (solidR + 0.3) / 1.35));
-          _m.multiply(_sx.makeScale(xz, 1.25, xz));
+        if (model === 'pineSnowy') {
+          const sc = d.scale ?? 1;
+          const solidR = d.solid && 'r' in d.solid ? d.solid.r : (PROP_SOLID.pineSnowy ?? 0.85) * sc;
+          const f = treeFit(model, Number(variant) + 1, sc, solidR);
+          _m.multiply(_sx.makeScale(f.xz, f.y, f.xz));
+          this.treeChecks.push({ id: d.id, x: d.x, z: d.z, drawn: f.at1m, solid: solidR });
         }
         inst.set(i, _m);
       });
@@ -234,6 +287,14 @@ export class WorldView {
     for (const [key, n] of perKey) {
       const [model, v] = key.split('|');
       this.nodeInst.set(key, new PropInstancer(this.root, model, { seed: Number(v) + 11 }, n));
+    }
+    // Choppable trees: canopy no wider than the solid at player height, like the fringe pines.
+    for (const n of this.nodes) {
+      if (!/pine|tree/i.test(n.def.model) || !n.def.solid || !('r' in n.def.solid)) continue;
+      const v = Number(n.key.split('|')[1]) + 11;
+      const f = treeFit(n.def.model, v, NODE_SCALE, n.def.solid.r);
+      this.nodeFit.set(n.def.id, f);
+      this.treeChecks.push({ id: n.def.id, x: n.def.x, z: n.def.z, drawn: f.at1m, solid: n.def.solid.r });
     }
     this.stumpInst = new PropInstancer(this.root, 'stump', { seed: 1 }, Math.max(1, nodeDefs.length));
 
@@ -451,7 +512,8 @@ export class WorldView {
         const s = backOut(n.grow) * NODE_SCALE;
         const sh = Math.sin(time * 45) * n.shake * 0.08;
         const o = n.occ;
-        _m2.makeScale(1 + o * 0.1, 1 - o * 0.55, 1 + o * 0.1);
+        const nf = this.nodeFit.get(n.def.id);
+        _m2.makeScale((1 + o * 0.1) * (nf?.xz ?? 1), (1 - o * 0.55) * (nf?.y ?? 1), (1 + o * 0.1) * (nf?.xz ?? 1));
         trs(_m, n.def.x, this.groundY(n.def.x, n.def.z), n.def.z, rot, Math.max(0.001, s), sh, sh * 0.6);
         inst.set(n.index, _m.multiply(_m2));
       } else if (tree) {

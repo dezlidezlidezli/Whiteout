@@ -73,11 +73,16 @@ function wind(sim: Sim, c: CrankDef, st: CrankOne, dA: number): void {
   }
   if (c.use === 'bellows') st.blast = Math.min(1, st.blast + turns * BLAST_PER_TURN);
   else {
-    st.lift += turns;
+    // The lift only hauls while the pit-head pile has room: a hired winder must never bury the
+    // valley in ore (the pile used to grow without limit). When full, the cage waits at the top.
+    const pile = sim.state.stations[c.target];
+    const cap = (sim.stationDefs.get(c.target) as { cap?: number } | undefined)?.cap ?? 60;
+    const room = pile && pile.kind === 'pile' ? cap - pile.count : 0;
+    if (room < CAGE) st.lift = Math.min(st.lift, TURNS_PER_CAGE * 0.999);
+    else st.lift += turns;
     while (st.lift >= TURNS_PER_CAGE) {
       st.lift -= TURNS_PER_CAGE;
-      const pile = sim.state.stations[c.target];
-      if (pile && pile.kind === 'pile') pile.count += CAGE;
+      if (pile && pile.kind === 'pile') pile.count = Math.min(cap, pile.count + CAGE);
       sim.addStat('liftCages', 1);
       sim.emit({ type: 'liftArrive', id: c.id, n: CAGE });
     }

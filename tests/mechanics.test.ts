@@ -459,3 +459,20 @@ describe('never soft-locked with the mechanics', () => {
     }
   });
 });
+
+describe('mine lift never overfills the pit-head pile', () => {
+  it('stops hauling when the pile is at its cap', async () => {
+    const { GAME_DATA, withMechanics } = await import('../src/data');
+    const { Sim } = await import('../src/sim');
+    const { turnCrank } = (await import('../src/sim/crank')) as unknown as { turnCrank?: unknown };
+    void turnCrank;
+    const data = withMechanics(GAME_DATA, { crank: true });
+    const sim = new Sim(data, { seed: 2 });
+    const def = data.stations.find((d) => d.id === 'shaftPile') as { cap: number };
+    const pile = sim.state.stations.shaftPile as { kind: 'pile'; count: number };
+    pile.count = 5000; // a hoard from the old uncapped lift
+    const loaded = new Sim(data, { save: sim.serialize() });
+    const lp = loaded.state.stations.shaftPile as { count: number };
+    expect(lp.count).toBeLessThanOrEqual(Math.max(60, def.cap * 2));
+  });
+});

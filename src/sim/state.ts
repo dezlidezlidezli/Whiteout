@@ -384,6 +384,12 @@ export function normalizeState(s: SimState, data: GameData): void {
       }
     }
   }
+  // A pile can never hold more than a generous multiple of its cap (an uncapped mine lift once
+  // buried a save in thousands of ore): trim any hoard on load.
+  for (const d of data.stations) {
+    const st = s.stations[d.id];
+    if (d.type === 'pile' && st && st.kind === 'pile') st.count = Math.min(st.count, Math.max(60, (d.cap ?? 0) * 2));
+  }
   if ((s.layoutRev ?? 1) !== data.layoutRev) reseat(s, data);
   // Nobody is ever evicted: a save that already houses more villagers than its homes allow keeps
   // them, and the camp's capacity reads at least that until real homes catch up (Sim.housingCap).

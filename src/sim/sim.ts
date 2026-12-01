@@ -1238,7 +1238,8 @@ export class Sim {
     if (!h) return Infinity;
     const s = this.state;
     const real = h.base + h.perTent * s.tents + h.perCabin * h.cabins.filter((c) => s.unlocked[c]).length + (s.stats.rescued ?? 0);
-    return Math.max(real, s.popFloor ?? 0);
+    // Nobody is ever evicted, so capacity never reads below the villagers already housed.
+    return Math.max(real, s.popFloor ?? 0, s.population);
   }
 
   /** A thawed villager reaches the camp: stays if there is a home (a tent rises when one is allowed), else passes through. */

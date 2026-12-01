@@ -770,6 +770,12 @@ export class View {
     return { props: this.dressing.propDraws.length, clashes: clashes.slice(0, 30) };
   }
 
+  /** Debug/e2e: trees whose drawn canopy at 1 m reaches past their solid + 0.15 m (must be none). */
+  debugTrees(): { trees: number; wide: { id: string; drawn: number; solid: number }[] } {
+    const wide = this.world.treeChecks.filter((t) => t.drawn > t.solid + 0.15).map((t) => ({ id: t.id, drawn: +t.drawn.toFixed(2), solid: +t.solid.toFixed(2) }));
+    return { trees: this.world.treeChecks.length, wide: wide.slice(0, 20) };
+  }
+
   /** Debug/e2e: Icebound bodies drawn and how many pairs visibly interpenetrate. */
   debugCrowdOverlap(): { bodies: number; overlaps: number } {
     return this.crowd.debugOverlap();

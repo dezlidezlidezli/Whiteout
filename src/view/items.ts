@@ -78,6 +78,14 @@ export class ItemBatcher {
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
     const perLayer = cols;
+    // A stock never sprawls: at most MAX_ROWS rows deep. Beyond that the stacks grow taller, up to
+    // MAX_HIGH items, and anything more is simply not drawn (a huge hoard once paved the camp).
+    const MAX_ROWS = 3;
+    const MAX_HIGH = 14;
+    if (count > perCol * cols * MAX_ROWS) {
+      perCol = Math.min(MAX_HIGH, Math.ceil(count / (cols * MAX_ROWS)));
+      count = Math.min(count, perCol * cols * MAX_ROWS);
+    }
     for (let i = 0; i < count; i++) {
       const col = Math.floor(i / perCol) % perLayer;
       const lvl = i % perCol;

@@ -208,6 +208,14 @@ function assert(cond, msg) {
   assert(!after.lost && after.calls > 10, 'rendering recovers after context restore (' + after.calls + ' calls)');
   await shot('07-after-context-restore');
 
+  // ---- trees: canopy at player height inside the solid; dressing props never on pads, nodes or stations
+  const trees = await fk(() => __fk.view.debugTrees());
+  assert(trees.trees > 20 && trees.wide.length === 0, 'every tree canopy at 1 m lies inside its solid + 0.15 m (' + trees.trees + ' trees, wide ' + JSON.stringify(trees.wide.slice(0, 5)) + ')');
+  const clash = await fk(() => __fk.view.debugPropClash());
+  const ownClash = clash.clashes.filter((c) => !c.name.startsWith('decor:'));
+  assert(ownClash.length === 0, 'no dressing prop stands on a pad, node or station (' + clash.props + ' props, ' + JSON.stringify(ownClash.slice(0, 5)) + ')');
+  if (clash.clashes.length) console.log('note - data decor overlapping gameplay (data side): ' + JSON.stringify(clash.clashes.slice(0, 6)));
+
   // ---- the Icebound huddle never interpenetrates
   const ov = await fk(() => __fk.view.debugCrowdOverlap());
   assert(ov.overlaps === 0, 'no two Icebound bodies intersect (' + ov.bodies + ' bodies, ' + ov.overlaps + ' overlapping pairs)');
