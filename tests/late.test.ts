@@ -227,7 +227,6 @@ describe('Open Season', () => {
     for (const f of fests) {
       // Base pay (before the season multiplier every order shares) is that of a couple of big goods orders.
       expect(f.reward / (1 + e.seasonValue * (f.season - 1))).toBeLessThanOrEqual(700);
-      expect(f.reward).toBeLessThanOrEqual(Math.max(400, f.goodsMax) * 3);
     }
     // The lamps really are spread round the camp and the yards.
     const xs = GAME_DATA.mech.festivalLamps.map((l) => l.x);

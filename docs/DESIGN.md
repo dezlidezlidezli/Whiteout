@@ -217,7 +217,12 @@ are no invisible walkable rectangles. The solid set (`Sim.solids()` and `Sim.all
 - station footprints (`solid`) of unlocked stations; counters are always solid because they fill a
   gap in a yard wall; standing trees and veins while alive;
 - decor `solid`s; small props follow one rule per model (`PROP_SOLID` in `src/data/declutter.ts`:
-  solid with a fixed radius, or 0 for walk-through posts and lamps); raised tents (r 0.85).
+  solid with a fixed radius, or 0 for walk-through posts and lamps); buildings and big props
+  (cabins, Great Kitchen, forge, sawmill, smokehouses, pit-head pile, notice board, found board,
+  monument, wind-gap fins, sleds, mine lift, fallen logs) get boxes fitted to their measured
+  walking-height footprint (`src/data/footprint.ts`, `src/data/solids.ts`; such props stand at quarter
+  turns); the Hearth's radius grows with its level (`HEARTH_SOLID_R`); raised tents (`TENT_SOLID_R`
+  1.15 m); the Open Season caravan at `endless.caravan` once the season starts.
 
 Whatever is drawn solid is solid, and nothing else is. Area `rects` in `AreaDef` are metadata only
 (debug view, "which area is this", tent packing, forest placement, the flame's mountain check); they

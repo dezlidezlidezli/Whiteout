@@ -111,7 +111,7 @@ const FEAST_EXIT_A: Vec2[] = [{ x: 9.8, z: -18.8 }, { x: 9.8, z: -8.4 }, { x: 3.
 const FEAST_EXIT_B: Vec2[] = [{ x: 9.8, z: -23.8 }, { x: 9.8, z: -8.4 }, { x: 3.0, z: -3.0 }];
 
 const ORE_VEINS: StationDef[] = grid(
-  [-7.6, -5.0, -2.4], [-25.0, -22.0, -19.0], () => false,
+  [-8.2, -5.8, -3.4], [-25.0, -22.0, -19.0], () => false,
   (gx, gz, i) => ({
     id: `vein${i}`, type: 'node', area: 'ironridge', name: 'Ore vein', model: 'oreVein',
     x: gx + ((i % 2) ? 0.2 : 0), z: gz, rot: i * 0.9, solid: { r: 0.6 }, reach: 1.55,
@@ -353,7 +353,7 @@ export const LATE_PADS: PadDef[] = [
   { id: 'pad_cabin5', area: 'ironridge', x: -8.4, z: -28.0, label: "Miners' lodge", cost: 2500, materials: { plank: 24 },
     requires: ['pad_feastCounterA'], effects: [{ type: 'unlock', id: 'cabin5' }, { type: 'mod', key: 'spawnRate', add: 0.25 }],
     icon: { prop: 'cabin' } },
-  { id: 'pad_hearth5', area: 'camp', ...HEARTH_SPOT, label: 'Raise the Hearth', cost: 5200, materials: { plank: 26, ingot: 18, feast: 10 },
+  { id: 'pad_hearth5', area: 'camp', ...HEARTH_SPOT, label: 'Raise the Hearth', cost: 4800, materials: { plank: 22, ingot: 14, feast: 4 },
     requires: ['pad_feastBelt', 'pad_kitchenDog', 'pad_pack6', 'pad_cabin5', 'pad_oreBelt', 'pad_lumberjack3'],
     effects: [{ type: 'hearth', level: 5 }], icon: { prop: 'hearth', level: 5 } },
 
@@ -421,7 +421,7 @@ export const LATE_DECOR: DecorDef[] = [
   { id: 'cabin5', area: 'ironridge', model: 'cabin', x: -8.4, z: -28.0, rot: 1.2, scale: 0.72, unlockedBy: 'pad_cabin5', solid: { hw: 0.94, hd: 0.8 } },
   { id: 'ridgeLantern1', area: 'ironridge', model: 'lantern', x: -1.0, z: -26.0 },
   { id: 'ridgeLantern2', area: 'ironridge', model: 'lantern', x: 6.4, z: -24.6 },
-  { id: 'ridgeCrate', area: 'ironridge', model: 'crate', x: -9.3, z: -25.3, solid: { r: 0.4 } },
+  { id: 'ridgeCrate', area: 'ironridge', model: 'crate', x: -10.2, z: -26.0, solid: { r: 0.4 } },
   { id: 'sign_peak', area: 'ironridge', model: 'signpost', x: -5.0, z: -29.6, rot: 0.3 },
   // Beacon Peak
   { id: 'greatBeacon', area: 'beaconPeak', model: 'beacon', x: 0, z: -57.0, solid: { r: 2.2 } },

@@ -29,7 +29,7 @@ export function fitSolid<T extends Def>(d: T): T {
   const st = out as unknown as StationDef;
   if ('reach' in st && typeof st.reach === 'number') {
     const ext = Math.max(...boxes.map((b) => Math.max(Math.abs(b.ox) + b.hw, Math.abs(b.oz) + b.hd)));
-    st.reach = Math.max(st.reach, Math.round((ext + 0.8) * 100) / 100);
+    st.reach = Math.max(st.reach, Math.round((ext + 0.95) * 100) / 100);
   }
   return out;
 }
