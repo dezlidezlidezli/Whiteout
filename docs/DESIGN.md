@@ -241,7 +241,7 @@ compact walled loop opening towards the camp, with an arch and a path at each ga
 Counters sit in gaps of the outer palisade with the crowd massed beyond. Nothing may visibly stand
 inside anything else; `FOOTPRINT` holds visual radii per model for this. Flat decor (`FLAT_DECOR`)
 may overlap anything, natural scatter (`NATURAL_DECOR`) may overlap other natural scatter. Bump
-`LAYOUT_REV` (currently 8) whenever world placement changes: saves from another layout revision are
+`LAYOUT_REV` (currently 9) whenever world placement changes: saves from another layout revision are
 re-seated on load (player to the start, helpers home, walkers home, ember piles to their counters).
 
 **The layout audit** (`tests/layout.test.ts`) runs on the shipped data and with every mechanic on. It
@@ -332,7 +332,11 @@ Rules:
 - Debug overlay (`src/ui/debug.ts`): `?debug=1` or five quick taps on the population pill. Shows frame
   times, draw calls, triangles and the crowd; can toggle the collision overlay (`src/view/debugcol.ts`).
 - Items, crowds, props and scatter are instanced; static yard dressing is merged per area and material.
-  Targets: 60 fps on recent iPhones, under about 150 draw calls and 300k triangles in view. The smoke
+  Crowd bodies and items outside the view are not sent to the GPU; yard dressing casts shadows through
+  36 m tiles; small props do not cast. Models carry no hidden faces (undersides, buried caps), and static
+  glows are baked into the body mesh so most props are one draw.
+  Targets: 60 fps on recent iPhones, under about 150 draw calls and 300k triangles in view. With a
+  176-villager Open Season save every measured view was within those targets (v0.1.163). The smoke
   test checks at most 4 sim steps per frame and per-frame JavaScript p95 under 8 ms.
 
 ## 11. iPhone and PWA
@@ -374,7 +378,8 @@ Rules:
 Browser tests (Playwright, preinstalled globally; run against a dev server): `tests/e2e/smoke.cjs`
 (iPhone viewport, touch joystick, autoplay, save on update, pause, resize, context loss, frame budget,
 zero console errors), `tests/e2e/phases.cjs` (crowd drawing in every game phase, gate arches),
-`tests/e2e/mechanics.cjs`, `tests/e2e/late/late.cjs`, `crank.cjs`, `flame.cjs`, and
+`tests/e2e/mechanics.cjs`, `tests/e2e/late/late.cjs`, `crank.cjs`, `flame.cjs`, `smallphone.cjs` (credits button, orders tracker
+and finished-save import on 375×667 to 430×932 screens), and
 `tests/audio/measure.cjs` (offline audio measurements). Visual work is verified with real screenshots
 at 390×844, device scale factor 2 or 3.
 
