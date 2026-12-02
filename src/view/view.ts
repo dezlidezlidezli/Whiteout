@@ -63,6 +63,7 @@ interface Flyer {
 
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
+const _pm = new THREE.Matrix4();
 const _tmp = new THREE.Vector3();
 const _size = new THREE.Vector2();
 
@@ -87,6 +88,9 @@ export class View {
   private rescue: RescueView | null = null;
   private skate: SkateView | null = null;
   private padNote: { id: string; t: number } | null = null;
+  private viewFrustum = new THREE.Frustum();
+  /** Debug: draw everything (no per-item/per-body view culling). */
+  noCull = false;
   /** Opening framing (first seconds of a new game): frame the yard's first stations until the player sets off. */
   private opening: { armed: boolean; x: number; z: number; t: number; fx: number; fz: number } | null = null;
   /** Visible cooking at every working processor. */
@@ -834,7 +838,7 @@ export class View {
   /** Debug/e2e: crowd bodies drawn vs blob shadows vs the sim's queued customers (must all agree). */
   debugCrowdCounts(): { bodies: number; blobs: number; queued: number; queueDrawn: number } {
     const c = this.crowd as unknown as { frozen: THREE.InstancedMesh; thawed: THREE.InstancedMesh; blobs: THREE.InstancedMesh; queueDrawn: number };
-    return { bodies: c.frozen.count + c.thawed.count, blobs: c.blobs.count, queued: this.sim.state.customers.filter((x) => x.phase === 'queue').length, queueDrawn: c.queueDrawn };
+    return { bodies: c.frozen.count + c.thawed.count, blobs: c.blobs.count, queued: this.sim.state.customers.filter((x) => x.phase === 'queue').length, queueDrawn: c.queueDrawn + (c as unknown as { queueCulled: number }).queueCulled };
   }
 
   /** Debug/e2e: Icebound bodies drawn and how many pairs visibly interpenetrate. */
@@ -1287,6 +1291,13 @@ export class View {
     gu.uTime.value = t;
     gu.uWave.value = this.waveR;
 
+    // Cull per item/body against last frame's view (the camera moves smoothly; margins absorb it).
+    const vcam = this.rig.camera;
+    vcam.updateMatrixWorld();
+    this.viewFrustum.setFromProjectionMatrix(_pm.multiplyMatrices(vcam.projectionMatrix, vcam.matrixWorldInverse));
+    const cullOn = !this.title && !this.noCull;
+    this.items.frustum = cullOn ? this.viewFrustum : null;
+    this.crowd.frustum = cullOn ? this.viewFrustum : null;
     this.items.begin();
     if (this.plough) {
       this.plough.update(sim, dt, px, pz, p.facing);

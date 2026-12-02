@@ -38,6 +38,7 @@ interface CustView { yaw: number; seen: number; ox?: number; oz?: number }
 interface Body { st: CustView; x: number; z: number; bx: number; bz: number; y: number; yaw: number; tilt: number; sc: number; sy: number; tint: number; r: number; shx?: number }
 
 const _m = new THREE.Matrix4();
+const _sph = new THREE.Sphere();
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
 const _v = new THREE.Vector3();
@@ -59,8 +60,14 @@ export class Crowd {
   /** Per-customer view state (thaw start time, last pos for facing). */
   private cust = new Map<number, CustView>();
   private huddle: Body[] = [];
-  /** Queue bodies actually drawn last frame (e2e: equals the queued customers). */
+  /** Queue bodies actually drawn last frame (e2e: drawn + culled equals the queued customers). */
   queueDrawn = 0;
+  /** Queue bodies skipped because they were outside the camera's view. */
+  queueCulled = 0;
+  private huddleN = 0;
+  /** Bodies outside this view (last frame's camera, set by the view) are not drawn: no change on screen. */
+  frustum: THREE.Frustum | null = null;
+  culled = 0;
   private grid = new Map<number, number[]>();
   private data: GameData;
 
@@ -208,7 +215,7 @@ export class Crowd {
 
   /** Debug/e2e: frozen bodies drawn this frame and pairs that visibly intersect (closer than 85 % of the sum of radii). */
   debugOverlap(): { bodies: number; overlaps: number } {
-    const n = this.frozen.count;
+    const n = this.huddleN;
     let overlaps = 0;
     for (let i = 0; i < n; i++) {
       const a = this.huddle[i];
@@ -290,19 +297,27 @@ export class Crowd {
         const yaw = c.phase === 'thaw' ? Math.PI + spin : st.yaw;
         const waddle = c.phase === 'leave' ? Math.sin(time * 11 + c.id) * 0.1 : 0;
         const sc = c.phase === 'thaw' ? 1 + Math.sin(t * Math.PI) * 0.12 : 1;
-        this.put(this.thawed, nt++, x, hop, z, yaw, waddle, sc);
-        this.thawed.setColorAt(nt - 1, _c.copy(ICE).lerp(coat, smooth(t)));
+        if (!this.offView(x, z) && this.put(this.thawed, nt, x, hop, z, yaw, waddle, sc)) {
+          this.thawed.setColorAt(nt, _c.copy(ICE).lerp(coat, smooth(t)));
+          nt++;
+        }
       }
     }
     // Relax the huddle: personal radius per body, a few cheap separation passes over a spatial hash; the
     // offsets persist per person (st.ox/oz) so the crowd settles instead of jittering. Shiver stays inside it.
     this.relax(nh);
+    this.huddleN = nh;
     // Dawn (after the finale): nobody is frozen any more. The queue is drawn with the thawed mesh, in muted
     // winter coats, swaying gently instead of shivering.
     const dawn = (s as { finale?: { phase?: string } }).finale?.phase === 'done';
     this.queueDrawn = 0;
+    this.queueCulled = 0;
     for (let i = 0; i < nh; i++) {
       const q = this.huddle[i];
+      if (this.offView(q.x, q.z)) {
+        this.queueCulled++;
+        continue;
+      }
       if (dawn) {
         const look = hash01(i * 13 + 5);
         if (this.put(this.thawed, nt, q.x, q.y, q.z, q.yaw, q.tilt * 0.3, q.sc, 1)) {
@@ -410,8 +425,10 @@ export class Crowd {
           ? Math.sin(time * 10 + v.phase) * 0.22 * v.wave
           : Math.sin(time * 1.3 + v.phase) * 0.03;
       const sitting = !moving && v.seat >= 0;
-      this.put(this.thawed, nt++, v.x, bob + hop + cheer + waveHop - (sitting ? 0.12 : 0), v.z, v.yaw, waddle, 1, sitting ? 0.8 : 1);
-      this.thawed.setColorAt(nt - 1, v.color);
+      if (!this.offView(v.x, v.z) && this.put(this.thawed, nt, v.x, bob + hop + cheer + waveHop - (sitting ? 0.12 : 0), v.z, v.yaw, waddle, 1, sitting ? 0.8 : 1)) {
+        this.thawed.setColorAt(nt, v.color);
+        nt++;
+      }
     }
     this.frozen.count = Math.min(nf, this.frozen.instanceMatrix.count);
     this.thawed.count = Math.min(nt, this.thawed.instanceMatrix.count);
@@ -426,6 +443,11 @@ export class Crowd {
 
   get count(): number {
     return this.frozen.count + this.thawed.count;
+  }
+
+  /** Is a body at (x, z) off-screen? (A generous sphere so nothing pops at the edges.) */
+  private offView(x: number, z: number): boolean {
+    return !!this.frustum && !this.frustum.intersectsSphere(_sph.set(_v.set(x, 0.7, z), 1.2));
   }
 
   private put(im: THREE.InstancedMesh, i: number, x: number, y: number, z: number, yaw: number, roll: number, scale: number, squash = 1): boolean {

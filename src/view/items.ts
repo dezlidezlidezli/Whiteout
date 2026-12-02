@@ -20,8 +20,12 @@ const _q = new THREE.Quaternion();
 const _s = new THREE.Vector3();
 const _e = new THREE.Euler();
 
+const _sph = new THREE.Sphere();
+
 export class ItemBatcher {
   private batches = new Map<RenderKind, Batch>();
+  /** The camera's view (last frame, set by the view): items wholly outside it are not submitted. */
+  frustum: THREE.Frustum | null = null;
 
   constructor(parent: THREE.Object3D, cap = 1500) {
     for (const k of RENDER_KINDS) {
@@ -54,6 +58,7 @@ export class ItemBatcher {
   add(kind: RenderKind, x: number, y: number, z: number, rotY = 0, scale = 1, rotX = 0, rotZ = 0): void {
     const b = this.batches.get(kind)!;
     if (b.n >= b.cap) return;
+    if (this.frustum && !this.frustum.intersectsSphere(_sph.set(_p.set(x, y, z), 0.8 * scale + 0.4))) return;
     _p.set(x, y, z);
     _e.set(rotX, rotY, rotZ, 'YXZ');
     _q.setFromEuler(_e);
