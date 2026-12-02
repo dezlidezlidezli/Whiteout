@@ -72,7 +72,10 @@ interface StationBase {
   /** Pad that unlocks it. Absent = present from the start. */
   unlockedBy?: string;
   /** Collision footprint relative to x/z. Circle radius or half extents. */
-  solid?: { r: number } | { hw: number; hd: number };
+  /** Collision: a circle, or an axis-aligned box (optionally offset from x/z by ox/oz). */
+  solid?: { r: number } | { hw: number; hd: number; ox?: number; oz?: number };
+  /** Further collision boxes (offsets from x/z) when one shape would fill a walkable gap (wind-gap fins). */
+  extraSolids?: { ox: number; oz: number; hw: number; hd: number }[];
   /** Distance from centre within which the player/helpers interact. */
   reach: number;
   /** Display name for UI / pads. */
@@ -180,7 +183,10 @@ export interface DecorDef {
   level?: number;
   seed?: number;
   unlockedBy?: string;
-  solid?: { r: number } | { hw: number; hd: number };
+  /** Collision: a circle, or an axis-aligned box (optionally offset from x/z by ox/oz). */
+  solid?: { r: number } | { hw: number; hd: number; ox?: number; oz?: number };
+  /** Further collision boxes (offsets from x/z) when one shape would fill a walkable gap (wind-gap fins). */
+  extraSolids?: { ox: number; oz: number; hw: number; hd: number }[];
 }
 
 export type Effect =
@@ -369,6 +375,8 @@ export interface OrderKindDef {
 export interface EndlessDef {
   /** Station id of the notice board (a deposit with role 'orders'). */
   board: string;
+  /** Where the traders' caravan parks once Open Season starts (world; rot a quarter turn). Solid from then on. */
+  caravan: { x: number; z: number; rot: number };
   slots: number;
   orders: OrderKindDef[];
   /** Orders completed per season level. */

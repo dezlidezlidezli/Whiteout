@@ -45,6 +45,7 @@ export function updateFinale(sim: Sim, dt: number): void {
     sim.emit({ type: 'finale', phase: 'dawn' });
   } else {
     s.finale = { phase: 'done', t: 0, progress: 1 };
+    sim.invalidateSolids(); // the caravan arrives and parks
     sim.addStat('finale', 1);
     sim.emit({ type: 'finale', phase: 'done' });
     startOpenSeason(sim);

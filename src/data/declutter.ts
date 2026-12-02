@@ -18,8 +18,8 @@ export const FOOTPRINT: Record<string, number> = {
  * Buildings and stations keep their authored solids.
  */
 export const PROP_SOLID: Record<string, number> = {
-  barrel: 0.4, crate: 0.4, sled: 0.55, snowman: 0.45, brazier: 0.4, trailBrazier: 0.4, bench: 0.45,
-  statue: 0.5, iceSculpture: 0.5, monument: 0.6, foundBoard: 0.3, capstan: 0.45, mineLift: 0.5,
+  barrel: 0.4, crate: 0.4, snowman: 0.45, brazier: 0.4, trailBrazier: 0.6, bench: 0.45,
+  statue: 0.5, iceSculpture: 0.5, capstan: 0.45,
   lantern: 0, festivalLamp: 0, signpost: 0,
   // The storm fringe (fringe.ts): pines, boulders, stumps and landmarks are solid where they are drawn.
   pineSnowy: 0.85, rock: 0.6, snowyBoulderCluster: 0.9, stump: 0.35, iceShards: 0.4, watchTower: 0.7, well: 0.75, campfireRing: 0.9,

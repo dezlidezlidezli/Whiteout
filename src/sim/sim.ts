@@ -8,6 +8,7 @@ import { moveCircle, pushOut } from './collision';
 import { NavGrid } from './navgrid';
 import { edgeCircles, wallSolids } from '../data/dressing';
 import { FROST_SOLID_HALF } from '../data/declutter';
+import { fitBoxes, HEARTH_SOLID_R, TENT_SOLID_R } from '../data/footprint';
 import type { Actor, Place, SimEvent } from './events';
 import { queueSlot, updateCustomers, updateHelpers, hireHelper } from './agents';
 import { computeGuide, type GuideTarget } from './guide';
@@ -308,20 +309,31 @@ export class Sim {
   solids(): Solid[] {
     if (this.solidCache) return this.solidCache;
     const out: Solid[] = [];
-    const add = (x: number, z: number, sol: StationDef['solid']) => {
-      if (!sol) return;
-      if ('r' in sol) out.push({ kind: 'circle', x, z, r: sol.r });
-      else out.push({ kind: 'box', x, z, hw: sol.hw, hd: sol.hd });
+    const add = (x: number, z: number, sol: StationDef['solid'], extra?: StationDef['extraSolids']) => {
+      if (sol) {
+        if ('r' in sol) out.push({ kind: 'circle', x, z, r: sol.r });
+        else out.push({ kind: 'box', x: x + (sol.ox ?? 0), z: z + (sol.oz ?? 0), hw: sol.hw, hd: sol.hd });
+      }
+      for (const b of extra ?? []) out.push({ kind: 'box', x: x + b.ox, z: z + b.oz, hw: b.hw, hd: b.hd });
     };
     for (const d of this.data.stations) {
       // A counter always fills its gap in the yard wall (built or not): it is part of the wall.
       if (!this.isActive(d.id) && d.type !== 'counter') continue;
       if (d.type === 'node') continue; // nodes handled separately (they fall)
-      add(d.x, d.z, d.solid);
+      if (d.id === 'hearth') {
+        out.push({ kind: 'circle', x: d.x, z: d.z, r: this.hearthRadius() });
+        continue;
+      }
+      add(d.x, d.z, d.solid, d.extraSolids);
     }
     for (const d of this.data.decor) {
       if (d.unlockedBy && !this.state.unlocked[d.id]) continue;
-      add(d.x, d.z, d.solid);
+      add(d.x, d.z, d.solid, d.extraSolids);
+    }
+    // The traders' caravan, parked for good once Open Season starts.
+    if (this.state.finale.phase === 'done') {
+      const c = this.data.endless.caravan;
+      for (const b of fitBoxes('caravan', c.rot) ?? []) out.push({ kind: 'box', x: c.x + b.ox, z: c.z + b.oz, hw: b.hw, hd: b.hd });
     }
     // Yard palisades/fences (gaps cut out) and solid natural edges (the valley's tree line, rock rims, ice shelf).
     for (const w of wallSolids(this.data.dressing ?? [])) out.push({ kind: 'box', ...w });
@@ -342,7 +354,7 @@ export class Sim {
     }
     const tents = this.data.camp.tentSpots;
     for (let i = 0; i < Math.min(this.state.tents, tents.length); i++) {
-      out.push({ kind: 'circle', x: tents[i].x, z: tents[i].z, r: 0.85 });
+      out.push({ kind: 'circle', x: tents[i].x, z: tents[i].z, r: TENT_SOLID_R });
     }
     this.solidCache = out;
     return out;
@@ -391,6 +403,11 @@ export class Sim {
       }
     }
     return this.grid.get(cellKey(Math.floor(x / SOLID_CELL), Math.floor(z / SOLID_CELL))) ?? NO_SOLIDS;
+  }
+
+  /** The Hearth's solid radius at its current level (it grows as it is raised). */
+  hearthRadius(): number {
+    return HEARTH_SOLID_R[Math.max(0, Math.min(HEARTH_SOLID_R.length, this.state.hearth.level) - 1)];
   }
 
   /** Metadata only (debug view, "which area"): open areas' rects. Nothing confines movement or navigation by them. */
@@ -995,6 +1012,7 @@ export class Sim {
     const s = this.state;
     if (level <= s.hearth.level) return;
     s.hearth.level = level;
+    this.solidCache = null; // the Hearth's solid grows with its level
     this.emit({ type: 'hearthUp', level });
     for (const a of this.data.areas) {
       if (a.hearth <= level && !s.areasOpen[a.id]) {

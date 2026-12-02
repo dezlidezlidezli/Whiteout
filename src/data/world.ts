@@ -47,7 +47,8 @@ export const STATIONS: StationDef[] = [
   // ---- Camp ----
   {
     id: 'hearth', type: 'deposit', area: 'camp', name: 'Hearth', model: 'hearth', x: 0, z: 0,
-    solid: { r: 1.25 }, reach: 2.5, accepts: ['log'], cap: 40, role: 'fuel',
+    // Its solid grows with its level (HEARTH_SOLID_R, applied by the sim); the reach covers the largest.
+    solid: { r: 1.25 }, reach: 3.5, accepts: ['log'], cap: 40, role: 'fuel',
   },
   // ---- Kettle Yard ----
   // Frozen stream along the west palisade: fishing holes are the source of fish from the very start.

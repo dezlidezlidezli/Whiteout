@@ -30,6 +30,11 @@ export const LOWLAND_FACTOR = 6;
 const SOURCE_R = 2.2;
 const LIGHT_R = 1.6;
 
+/** How close to a source the player must stand to take or top up the flame (the Hearth grows with its level). */
+export function sourceR(sim: Sim, id: string): number {
+  return id === 'hearth' ? sim.hearthRadius() + 0.95 : SOURCE_R;
+}
+
 /** Is (x, z) warm (inside the Hearth's warm radius or by a lit brazier)? `margin` shrinks the radius. */
 export function isWarm(sim: Sim, x: number, z: number, margin = 0): boolean {
   const h = sim.data.camp.hearth;
@@ -61,7 +66,7 @@ export function updateFlame(sim: Sim, dt: number): void {
   const p = sim.state.player;
   const m = sim.data.mech;
   const still = Math.hypot(p.vx, p.vz) < 0.4;
-  const atSource = flameSources(sim).some((s) => Math.hypot(s.x - p.x, s.z - p.z) <= SOURCE_R);
+  const atSource = flameSources(sim).some((s) => Math.hypot(s.x - p.x, s.z - p.z) <= sourceR(sim, s.id));
   // Taking it up or setting it down needs a fresh pause: after either, step away before the next (no flicker).
   if (!still || !atSource) st.stillT = 0;
   else if (st.stillT >= 0) st.stillT += dt;
@@ -76,7 +81,7 @@ export function updateFlame(sim: Sim, dt: number): void {
   }
   // Standing at a source tops the flame up. It is set down only at the Hearth, or anywhere once there is
   // nothing left to light.
-  const atHearth = Math.hypot(sim.data.camp.hearth.x - p.x, sim.data.camp.hearth.z - p.z) <= SOURCE_R + 1.2;
+  const atHearth = Math.hypot(sim.data.camp.hearth.x - p.x, sim.data.camp.hearth.z - p.z) <= sourceR(sim, 'hearth') + 0.6;
   if (st.stillT >= TAKE_T * 2 && (atHearth || !wantsFlame(sim))) {
     st.held = false;
     st.stillT = -1;
