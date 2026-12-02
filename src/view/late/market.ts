@@ -63,23 +63,10 @@ export class Market implements LatePart {
     this.caravanShown = this.open ? 1 : 0;
     this.slotS = [0, 0, 0];
     if (b) {
-      // Park the caravan beside the board on whichever side is clearest of pads and stations.
-      const rot = b.rot ?? 0;
-      const sim = this.ctx.sim;
-      const obstacles: { x: number; z: number }[] = [
-        ...sim.data.pads.map((p) => ({ x: p.x, z: p.z })),
-        ...sim.data.stations.filter((d) => d.id !== b.id).map((d) => ({ x: d.x, z: d.z })),
-      ];
-      let best = { x: b.x, z: b.z, score: -1, yaw: rot };
-      for (const [lx, lz] of [[-2.7, -1.4], [2.7, -1.4], [-2.9, 0.2], [2.9, 0.2], [0, -2.8]]) {
-        const x = b.x + lx * Math.cos(rot) + lz * Math.sin(rot);
-        const z = b.z - lx * Math.sin(rot) + lz * Math.cos(rot);
-        let score = Infinity;
-        for (const o of obstacles) score = Math.min(score, Math.hypot(o.x - x, o.z - z));
-        if (score > best.score + 0.3) best = { x, z, score, yaw: rot + (lx < 0 ? 0.35 : -0.35) };
-      }
-      this.caravan.position.set(best.x, 0, best.z);
-      this.caravan.rotation.y = best.yaw;
+      // The caravan parks on its authored spot (data endless.caravan), where the sim makes it solid.
+      const c = this.ctx.sim.data.endless.caravan;
+      this.caravan.position.set(c.x, 0, c.z);
+      this.caravan.rotation.y = c.rot;
     }
   }
 
