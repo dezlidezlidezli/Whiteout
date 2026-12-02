@@ -133,6 +133,14 @@ export function buildProp(name: string, opts: ModelOpts = {}): THREE.Object3D {
     def = define(`prop:__placeholder`, placeholder);
   }
   const g = instantiate(name, def);
+  // Optional cost accounting for perf work: a page may set window.__fkModelStats = {} before load.
+  const stats = (globalThis as { __fkModelStats?: Record<string, { n: number; tris: number; meshes: number }> }).__fkModelStats;
+  if (stats) {
+    const e = (stats[key] ??= { n: 0, tris: 0, meshes: 0 });
+    e.n++;
+    e.tris = def.tris;
+    e.meshes = def.layers.filter((l) => l.visible).length;
+  }
   g.userData.prop = name;
   if (DECOR.has(name)) g.userData.decor = true;
   if (opts.unlit) {

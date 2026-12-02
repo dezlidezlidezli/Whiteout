@@ -1,6 +1,6 @@
 // Models for the five signature mechanics: plough, rescue, skating, crank, carried flame.
 import * as THREE from 'three';
-import { Builder, bevel, box, cone, cyl, dodec, ico, lathe, octa, prism, rng, sphere, torus } from '../geo';
+import { Builder, bevel, box, boxOpen, cone, cyl, dodec, ico, lathe, octa, prism, rng, sphere, torus } from '../geo';
 import { PALETTE as P } from '../palette';
 import { fishBody } from '../items';
 import { coals, flame, logBetween, snowMound, type PropSpec } from './common';
@@ -118,7 +118,7 @@ export function buriedVillager(seed = 0): PropSpec {
   // a couple of hopeful little puffs of breath-frost and footprints of whoever passed
   for (let i = 0; i < 3; i++) b.add(octa(0.03), P.frost, { p: [-0.35 + r() * 0.2, 0.62 + i * 0.08, 0.2] });
   return {
-    layers: [{ name: 'mound', b }, { name: 'hand', b: hand, pos: [0.42, 0.25, 0.12] }],
+    layers: [{ name: 'mound', b }, { name: 'hand', b: hand, pos: [0.42, 0.25, 0.12], shadow: false }],
     markers: { digPoint: [0, 0, 0.9] },
     userData: { radius: 0.8, hint: 'wave the hand: rotate z by sin(t*3)*0.4' },
   };
@@ -172,9 +172,9 @@ export function foundBoard(): PropSpec {
     const n = j * cols + i;
     const x = -((cols - 1) * 0.64) / 2 + i * 0.64, y = 0.8 + H - 0.5 - j * 0.52 - 0.05;
     // empty slot (always): dark frame with a pale silhouette
-    b.add(bevel(fw, fh, 0.03, 0.01), P.woodDark, { p: [x, y, 0.07] });
-    b.add(box(fw - 0.08, fh - 0.08, 0.01), 0x5a4a44, { p: [x, y, 0.09] });
-    b.add(sphere(0.08, 6, 4), 0x6e5e58, { p: [x, y + 0.02, 0.095], s: [1, 1, 0.2] });
+    b.add(boxOpen(fw, fh, 0.03, ['back', 'bottom']), P.woodDark, { p: [x, y, 0.07] });
+    b.add(new THREE.PlaneGeometry(fw - 0.08, fh - 0.08), 0x5a4a44, { p: [x, y, 0.087] });
+    b.add(new THREE.CircleGeometry(0.08, 7), 0x6e5e58, { p: [x, y + 0.02, 0.089] });
     // found portrait (hidden until found)
     const f = new Builder();
     const hat = ACC[n % ACC.length], coat = ACC[(n * 5 + 2) % ACC.length];
@@ -360,7 +360,7 @@ export function mineLift(): PropSpec {
   return {
     layers: [
       { name: 'body', b },
-      { name: 'wheel', b: wheel, pos: [0, wy, 0] },
+      { name: 'wheel', b: wheel, pos: [0, wy, 0], shadow: false },
       { name: 'cable', b: cable, pos: [0, wy - 0.5, 0], shadow: false },
       { name: 'cage', b: cage, pos: [0, 1.4, 0] },
     ],

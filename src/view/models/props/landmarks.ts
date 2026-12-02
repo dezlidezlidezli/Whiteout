@@ -331,7 +331,8 @@ export function noticeBoard(): PropSpec {
   }
   roofSmall(b, 2.4, 0.7, 2.25);
   return {
-    layers: [{ name: 'body', b }, ...papers.map((pb, k) => ({ name: `slot${k}`, b: pb, pos: slots[`slot${k}`] }))],
+    // the paper slots are thin decals on the board: no shadow pass for them
+    layers: [{ name: 'body', b }, ...papers.map((pb, k) => ({ name: `slot${k}`, b: pb, pos: slots[`slot${k}`], shadow: false }))],
     markers: { front: [0, 0, 1.0] },
     userData: { size: [2.2, 0.6], radius: 1.2, slots: 3 },
   };

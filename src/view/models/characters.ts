@@ -381,6 +381,8 @@ function applyTool(tool: THREE.Object3D, kind: Tool, tier: 1 | 2 | 3) {
   tool.rotation.x = kind === 'rod' ? -1.6 : kind === 'spoon' ? 0 : -0.9;
   const m = mesh(tg, `tool:${kind}`);
   m.userData.noSkin = true;
+  // a hand tool's shadow is a few pixels: skip the extra shadow-pass draw call
+  m.castShadow = false;
   tool.add(m);
 }
 /** Swap the hand tool of a humanoid rig (e.g. the player picks up an axe, or an upgrade raises the tier). */

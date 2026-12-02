@@ -1,6 +1,6 @@
 // Yard floors (one draw call each) and tiny ground-scatter meshes for instancing.
 import * as THREE from 'three';
-import { Builder, box, cone, cyl, ico, rng, sphere } from './geo';
+import { Builder, box, boxOpen, cone, coneOpen, cyl, disc, ico, quad, rng, sphere } from './geo';
 import { mats } from './materials';
 import { PALETTE as P } from './palette';
 import { groundPath, sweep, type XZ } from './paths';
@@ -57,7 +57,8 @@ function buildFloor(type: FloorType, W: number, D: number, o: FloorOpts): Builde
       for (let x = -W / 2 + step / 2; x < W / 2; x += step, j++) if (isIn(x, z)) f(x, z, i, j);
     }
   };
-  cells(1.0, (x, z) => b.add(box(1.0, 0.03, 1.0), base, { p: [x, 0.015, z] }));
+  // (only the top of the base is ever seen, in the gaps between planks/tiles)
+  cells(1.0, (x, z) => b.add(quad(1.0, 1.0), base, { p: [x, 0.03, z] }));
 
   if (type === 'planks') {
     const pw = 0.3;
@@ -70,9 +71,10 @@ function buildFloor(type: FloorType, W: number, D: number, o: FloorOpts): Builde
         if (x1 - x0 > 0.2 && isIn(cx, z)) {
           const worn = r() < 0.12;
           const c = worn ? 0x8a6440 : pick([P.woodLight, P.woodPale, 0xd2a870, P.wood, 0xc89a63, 0xb98a58]);
-          b.add(box(x1 - x0 - 0.025, 0.05, pw - 0.03), c, { p: [cx, 0.055, z], r: [0, 0, (r() - 0.5) * 0.006] });
-          if (r() < 0.5) for (const ex of [x0 + 0.08, x1 - 0.08]) b.add(box(0.025, 0.006, 0.025), 0x4a4440, { p: [ex, 0.083, z] });
-          if (r() < 0.06) b.add(box(0.12, 0.004, 0.06), 0x5a3a24, { p: [cx + (r() - 0.5) * 0.4, 0.082, z], r: [0, r() * 3, 0] }); // knot / stain
+          // no underside, no back edge (both face away from the play camera)
+          b.add(boxOpen(x1 - x0 - 0.025, 0.05, pw - 0.03, ['bottom', 'back']), c, { p: [cx, 0.055, z], r: [0, 0, (r() - 0.5) * 0.006] });
+          if (r() < 0.5) for (const ex of [x0 + 0.08, x1 - 0.08]) b.add(quad(0.025, 0.025), 0x4a4440, { p: [ex, 0.081, z] });
+          if (r() < 0.06) b.add(quad(0.12, 0.06), 0x5a3a24, { p: [cx + (r() - 0.5) * 0.4, 0.081, z], r: [0, r() * 3, 0] }); // knot / stain
         }
         x += len;
       }
@@ -86,7 +88,7 @@ function buildFloor(type: FloorType, W: number, D: number, o: FloorOpts): Builde
       if (xx > W / 2 - step * 0.3 || !isIn(xx, z)) return;
       const s = step - (type === 'cobble' ? 0.07 : 0.06);
       const h = 0.04 + r() * 0.03;
-      b.add(box(s * (0.9 + r() * 0.1), h, s * (0.9 + r() * 0.1)), pick(cols), { p: [xx + (r() - 0.5) * 0.03, 0.03 + h / 2, z + (r() - 0.5) * 0.03], r: [0, (r() - 0.5) * 0.12, 0] });
+      b.add(boxOpen(s * (0.9 + r() * 0.1), h, s * (0.9 + r() * 0.1), ['bottom', 'back']), pick(cols), { p: [xx + (r() - 0.5) * 0.03, 0.03 + h / 2, z + (r() - 0.5) * 0.03], r: [0, (r() - 0.5) * 0.12, 0] });
     });
   } else if (type === 'packedEarth') {
     const sx = Math.max(2, Math.round(W / 0.6)), sz = Math.max(2, Math.round(D / 0.6));
@@ -98,11 +100,11 @@ function buildFloor(type: FloorType, W: number, D: number, o: FloorOpts): Builde
       const x = (r() - 0.5) * W * 0.95, z = (r() - 0.5) * D * 0.95;
       if (!isIn(x, z)) continue;
       const c = pick([0xe2c08c, 0xd8b070, 0xc89a63, 0xe8cf9a, 0xb8a070]);
-      b.add(box(0.08 + r() * 0.08, 0.012, 0.03 + r() * 0.03), c, { p: [x, 0.06, z], r: [0, r() * 3, 0] });
+      b.add(quad(0.08 + r() * 0.08, 0.03 + r() * 0.03), c, { p: [x, 0.066, z], r: [0, r() * 3, 0] });
     }
     for (let k = 0; k < 5; k++) {
       const x = (r() - 0.5) * W * 0.8, z = (r() - 0.5) * D * 0.8;
-      if (isIn(x, z)) b.add(cone(0.25, 0.08, 7), 0xc8a26a, { p: [x, 0.08, z], s: [1.3, 1, 1], jitter: 0.02, seed: k });
+      if (isIn(x, z)) b.add(coneOpen(0.25, 0.08, 7), 0xc8a26a, { p: [x, 0.08, z], s: [1.3, 1, 1], jitter: 0.02, seed: k });
     }
   } else {
     // ice shelf: pale slab with frosty patches and cracks
@@ -112,8 +114,8 @@ function buildFloor(type: FloorType, W: number, D: number, o: FloorOpts): Builde
     for (let k = 0; k < n; k++) {
       const x = (r() - 0.5) * W * 0.9, z = (r() - 0.5) * D * 0.9;
       if (!isIn(x, z)) continue;
-      if (r() < 0.5) b.add(box(0.015, 0.005, 0.6 + r() * 1.2), 0x6fa8cc, { p: [x, 0.05, z], r: [0, r() * 3, 0] });
-      else b.add(cyl(0.3 + r() * 0.3, 0.3 + r() * 0.3, 0.012, 9), 0xd6eef9, { p: [x, 0.047, z], s: [1.4, 1, 1], r: [0, r() * 3, 0], jitter: 0.03, seed: k });
+      if (r() < 0.5) b.add(quad(0.015, 0.6 + r() * 1.2), 0x6fa8cc, { p: [x, 0.051, z], r: [0, r() * 3, 0] });
+      else b.add(disc(0.3 + r() * 0.3, 9), 0xd6eef9, { p: [x, 0.049, z], s: [1.4, 1, 1], r: [0, r() * 3, 0], jitter: 0.03, seed: k });
     }
   }
 
@@ -136,7 +138,7 @@ function buildFloor(type: FloorType, W: number, D: number, o: FloorOpts): Builde
       const step = 0.55;
       for (let d = step / 2; d < path.length; d += step) {
         const p = path.sample(d);
-        b.add(box(step - 0.05, 0.16, 0.24), pick([P.stone, P.stoneDark, 0x9aa0ab]), { p: [p.x, 0.08, p.z], r: [0, p.yaw + Math.PI / 2, 0] });
+        b.add(boxOpen(step - 0.05, 0.16, 0.24, ['bottom']), pick([P.stone, P.stoneDark, 0x9aa0ab]), { p: [p.x, 0.08, p.z], r: [0, p.yaw + Math.PI / 2, 0] });
       }
     }
   }

@@ -18,6 +18,7 @@ import { triCount } from '../view/models/geo';
 import { RENDER_FLAGS } from '../view/models/materials';
 import { buildYard } from './yard';
 import { runAnimTest } from './animtest';
+import { dressCost } from './dresscost';
 import { mechanicsEntries, props4Entries } from './mechanics';
 
 const q = new URLSearchParams(location.search);
@@ -292,6 +293,12 @@ function buildEntries(): Entry[] {
 // ---------------------------------------------------------------- renderer & layout
 function list0(E: Entry[], e: Entry) { E.push(e); }
 if (sheet === 'yard') { buildYard(); throw new Error('yard mode'); }
+if (sheet === 'dresscost') {
+  const res = dressCost();
+  (window as unknown as { __animtest: unknown; __ready: boolean }).__animtest = res;
+  (window as unknown as { __ready: boolean }).__ready = true;
+  throw new Error('dresscost done');
+}
 if (sheet === 'animtest') {
   const res = runAnimTest();
   (window as unknown as { __animtest: unknown; __ready: boolean }).__animtest = res;

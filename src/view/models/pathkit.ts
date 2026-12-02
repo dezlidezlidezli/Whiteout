@@ -1,6 +1,6 @@
 // Path-following models: conveyors, fences, palisade walls, ground strips, lantern strings.
 import * as THREE from 'three';
-import { Builder, bevel, box, cone, cyl, ico, rng, sphere } from './geo';
+import { Builder, bevel, box, cone, coneOpen, cyl, ico, rng, sphere } from './geo';
 import { mats } from './materials';
 import { PALETTE as P } from './palette';
 import { groundPath, runs, spaced, sweep, type GroundPath, type PathSample, type XZ } from './paths';
@@ -159,8 +159,9 @@ export function wallPath(points: XZ[], o: WallPathOpts = {}): THREE.Object3D {
     const p = path.sample(d);
     const h = H * (0.9 + r() * 0.18);
     const col = i % 3 === 0 ? P.wood : i % 3 === 1 ? P.bark : 0x7a5434;
-    b.add(cyl(0.15, 0.16, h, 6), col, { p: [p.x, h / 2, p.z], r: [0, p.yaw + r(), 0], shade: 0.05, seed: i });
-    b.add(cone(0.15, 0.3, 6), col, { p: [p.x, h + 0.15, p.z], r: [0, p.yaw + r(), 0], top: P.snow, topY: 0.35 });
+    // open log (top under the point, bottom on the ground) + open point (its base sits on the log)
+    b.add(cyl(0.15, 0.16, h, 6, true), col, { p: [p.x, h / 2, p.z], r: [0, p.yaw + r(), 0], shade: 0.05, seed: i });
+    b.add(coneOpen(0.15, 0.3, 6), col, { p: [p.x, h + 0.15, p.z], r: [0, p.yaw + r(), 0], top: P.snow, topY: 0.35 });
   });
   // binding rails on the inside, snow banked on the outside
   for (const [a, c] of runs(path.length, o.gaps)) {

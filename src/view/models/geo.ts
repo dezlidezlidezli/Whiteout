@@ -38,6 +38,8 @@ export interface PartOpts {
   frontZ?: number;
   /** colour for faces pointing -Z (back of heads etc.), threshold frontZ */
   back?: number;
+  /** colour for faces pointing along ±X (log end grain etc.), |n.x| > 0.6 */
+  ends?: number;
   /** colour for faces pointing down */
   bottom?: number;
   /** random vertex displacement in metres (coincident vertices move together) */
@@ -109,6 +111,7 @@ export class Builder {
       else if (o.bottom !== undefined && _n.y < -topY) _c2.set(o.bottom);
       else if (o.front !== undefined && _n.z > (o.frontZ ?? 0.6)) _c2.set(o.front);
       else if (o.back !== undefined && _n.z < -(o.frontZ ?? 0.6)) _c2.set(o.back);
+      else if (o.ends !== undefined && Math.abs(_n.x) > 0.6) _c2.set(o.ends);
       if (shadeR) _c2.multiplyScalar(1 + (shadeR() - 0.5) * 2 * (o.shade ?? 0));
       for (let k = 0; k < 3; k++) {
         this.pos.push(p[(t + k) * 3], p[(t + k) * 3 + 1], p[(t + k) * 3 + 2]);
@@ -140,6 +143,25 @@ export class Builder {
     return this;
   }
 
+  /** Drop every triangle lying entirely below `y` (e.g. the buried half of a snow mound: never visible,
+   *  and it casts no shadow onto the ground above it). */
+  clipBelow(y: number): this {
+    const P2: number[] = [], C: number[] = [], M: number[] = [];
+    for (let t = 0; t < this.pos.length; t += 9) {
+      if (this.pos[t + 1] < y && this.pos[t + 4] < y && this.pos[t + 7] < y) continue;
+      for (let k = 0; k < 9; k++) { P2.push(this.pos[t + k]); C.push(this.col[t + k]); }
+      for (let k = 0; k < 3; k++) M.push(this.msk[t / 3 + k]);
+    }
+    this.pos = P2; this.col = C; this.msk = M;
+    return this;
+  }
+
+  /** Mark every triangle as self-lit (drawn unlit by the shared std material; see materials.ts). */
+  glowify(offset: number): this {
+    for (let i = 0; i < this.col.length; i++) this.col[i] += offset;
+    return this;
+  }
+
   get triangles(): number { return this.pos.length / 9; }
   get empty(): boolean { return this.pos.length === 0; }
 
@@ -159,6 +181,25 @@ export class Builder {
 
 export const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 
+/** Box without the faces that are never seen from the (fixed, top-down-ish) play camera.
+ *  `drop` lists faces to omit: 'bottom' (-Y), 'back' (-Z), 'top', 'front', 'left' (-X), 'right' (+X). */
+export function boxOpen(w: number, h: number, d: number, drop: ('bottom' | 'back' | 'top' | 'front' | 'left' | 'right')[] = ['bottom']): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(w, h, d);
+  // BoxGeometry groups: 0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z (2 triangles each)
+  const faceOf = { right: 0, left: 1, top: 2, bottom: 3, front: 4, back: 5 } as const;
+  const skip = new Set<number>(drop.map((f) => faceOf[f]));
+  const idx = g.index!.array;
+  const keep: number[] = [];
+  for (let f = 0; f < 6; f++) if (!skip.has(f)) for (let k = 0; k < 6; k++) keep.push(idx[f * 6 + k]);
+  g.setIndex(keep);
+  g.clearGroups();
+  return g;
+}
+/** Flat disc facing +Y (top only). */
+export const disc = (r: number, seg = 8) => new THREE.CircleGeometry(r, seg).rotateX(-Math.PI / 2);
+/** Flat quad facing +Y. */
+export const quad = (w: number, d: number) => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
+
 /** Chamfered box: soft, toy-like edges. */
 export function bevel(w: number, h: number, d: number, b = Math.min(w, h, d) * 0.18): THREE.BufferGeometry {
   b = Math.min(b, w / 2.01, h / 2.01, d / 2.01);
@@ -176,6 +217,22 @@ export function bevel(w: number, h: number, d: number, b = Math.min(w, h, d) * 0
 export const cyl = (rt: number, rb: number, h: number, seg = 8, open = false) =>
   new THREE.CylinderGeometry(rt, rb, h, seg, 1, open);
 export const cone = (r: number, h: number, seg = 8) => new THREE.ConeGeometry(r, h, seg, 1);
+/** Cylinder keeping only the caps that can be seen (`top` / `bottom`). */
+export function cylCaps(rt: number, rb: number, h: number, seg: number, keep: { top?: boolean; bottom?: boolean }): THREE.BufferGeometry {
+  const c = new THREE.CylinderGeometry(rt, rb, h, seg, 1, false);
+  // groups: 0 side, 1 top cap, 2 bottom cap
+  const idx = c.index!.array;
+  const out: number[] = [];
+  for (const gr of c.groups) {
+    if ((gr.materialIndex === 1 && !keep.top) || (gr.materialIndex === 2 && !keep.bottom)) continue;
+    for (let k = gr.start; k < gr.start + gr.count; k++) out.push(idx[k]);
+  }
+  c.setIndex(out);
+  c.clearGroups();
+  return c;
+}
+/** Cone without its base disc (for cones whose base is hidden inside or against other geometry). */
+export const coneOpen = (r: number, h: number, seg = 8) => new THREE.ConeGeometry(r, h, seg, 1, true);
 export const sphere = (r: number, ws = 8, hs = 6) => new THREE.SphereGeometry(r, ws, hs);
 export const ico = (r: number, detail = 0) => new THREE.IcosahedronGeometry(r, detail);
 export const dodec = (r: number) => new THREE.DodecahedronGeometry(r, 0);

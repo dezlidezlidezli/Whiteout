@@ -1,7 +1,7 @@
 // Shared prop plumbing: cached layered definitions -> cheap Object3D instances.
 import * as THREE from 'three';
 import { Builder, cone, cyl, ico, octa, rng, type V3 } from '../geo';
-import { mats } from '../materials';
+import { GLOW_OFFSET, mats } from '../materials';
 import { PALETTE as P } from '../palette';
 
 export type MatKey = 'std' | 'glow' | 'ice' | 'ember' | 'aurora' | 'iceFloor';
@@ -33,12 +33,38 @@ interface PropDef {
 }
 
 const defs = new Map<string, PropDef>();
+/** Layers the view finds by name and animates/toggles: never baked into the body. */
+const KEEP_SEPARATE = new Set(['flame', 'coals', 'kindling', 'lid', 'curtain']);
 
 export function define(key: string, make: () => PropSpec): PropDef {
   let d = defs.get(key);
   if (!d) {
     const spec = make();
     let tris = 0;
+    // Fewer draw calls: glowing coals ride in the same unlit mesh as the flame they sit under (one 'flame'
+    // node, toggled/scaled by the view exactly as before). Props without a flame keep their 'coals'.
+    const fl = spec.layers.find((l) => l.name === 'flame' && (l.mat ?? 'std') === 'glow');
+    const co = spec.layers.find((l) => l.name === 'coals');
+    if (fl && co && !co.geo && !fl.geo && (co.visible ?? true) === (fl.visible ?? true)) {
+      const fp = fl.pos ?? [0, 0, 0], cp = co.pos ?? [0, 0, 0];
+      fl.b.merge(co.b, { p: [cp[0] - fp[0], cp[1] - fp[1], cp[2] - fp[2]] });
+      spec.layers = spec.layers.filter((l) => l !== co);
+    }
+    // Static glows (windows, lantern glass…) are baked into the prop's body mesh as self-lit vertex colours:
+    // one draw call instead of two. Parts the view animates or toggles stay separate meshes.
+    const body = spec.layers.find((l) => (l.name === 'body' || l.name === 'mound') && (l.mat ?? 'std') === 'std' && !l.geo && (l.visible ?? true));
+    if (body && !spec.userData?.attach) {
+      for (const l of [...spec.layers]) {
+        if (l.mat !== 'glow' || KEEP_SEPARATE.has(l.name) || l.geo || !(l.visible ?? true)) continue;
+        const bp = body.pos ?? [0, 0, 0], lp = l.pos ?? [0, 0, 0];
+        body.b.merge(l.b.glowify(GLOW_OFFSET), { p: [lp[0] - bp[0], lp[1] - bp[1], lp[2] - bp[2]] });
+        spec.layers = spec.layers.filter((x) => x !== l);
+      }
+    }
+    // Buried geometry (below the prop's ground) is never seen: drop it, except for hand-held props whose
+    // origin is the grip rather than the ground.
+    const clip = !spec.userData?.attach;
+    if (clip) for (const l of spec.layers) if (!l.geo) l.b.clipBelow(-0.02 - (l.pos?.[1] ?? 0));
     const layers = spec.layers.filter((l) => l.geo || !l.b.empty).map((l) => {
       const geo = l.geo ?? l.b.build();
       tris += (geo.index ? geo.index.count : geo.attributes.position.count) / 3;

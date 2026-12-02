@@ -1,5 +1,5 @@
 // Trees, rocks, ice and other landscape props.
-import { Builder, box, prism, cone, cyl, dodec, ico, octa, rng, sphere } from '../geo';
+import { Builder, box, disc, prism, cone, coneOpen, cyl, dodec, ico, octa, rng, sphere } from '../geo';
 import { PALETTE as P } from '../palette';
 import { snowMound, type PropSpec } from './common';
 
@@ -14,7 +14,7 @@ export function pine(seed = 0, snowy = false): PropSpec {
   const greens = [P.pine, P.pineDark, P.pineLight];
   const tips = [P.pineLight, P.pine, 0x5aa67a];
   const g0 = Math.floor(r() * 3);
-  b.add(cyl(0.13, 0.2, trunkH + 0.4, 6), P.bark, { p: [0, (trunkH + 0.4) / 2, 0], shade: 0.08, seed });
+  b.add(cyl(0.13, 0.2, trunkH + 0.4, 6, snowy), P.bark, { p: [0, (trunkH + 0.4) / 2, 0], shade: 0.08, seed });
   // root flare
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + r();
@@ -33,7 +33,7 @@ export function pine(seed = 0, snowy = false): PropSpec {
     b.add(cone(rad, th, 8), col, { p, r: [lean, rot, 0], jitter: rad * 0.08, seed: seed * 13 + i, shade: 0.06, bottom: P.pineDark, topY: 0.3 });
     // upper cap of the tier: snow, or a lighter fresh-needle tip
     const k = snowy ? 0.62 : 0.5;
-    b.add(cone(rad * k * 1.05, th * k * 1.02, 8), snowy ? P.snow : tips[(g0 + i) % 3], {
+    b.add(coneOpen(rad * k * 1.05, th * k * 1.02, 8), snowy ? P.snow : tips[(g0 + i) % 3], {
       p: [lean * y, y + th - (th * k) / 2 + 0.03, lean * y * 0.5], r: [lean, rot + 0.2, 0], jitter: rad * 0.05, seed: seed * 13 + i + 50,
       bottom: snowy ? P.snowShade : col, shade: snowy ? 0 : 0.05,
     });
@@ -150,10 +150,11 @@ export function frostWall(seed = 0): PropSpec {
 }
 
 export function iceHole(seed = 0): PropSpec {
-  const b = new Builder(), ice = new Builder();
+  const b = new Builder();
   const r = rng(seed + 2);
-  // a thin frosted collar of ice so it also sits nicely on snow; on the ice sheet it blends in
-  ice.add(cyl(1.15, 1.2, 0.05, 12), 0xcfeef8, { p: [0, 0.035, 0], jitter: 0.04, seed });
+  // a thin frosted collar of ice so it also sits nicely on snow (opaque: one draw call with the rest)
+  b.add(cyl(1.15, 1.2, 0.05, 12, true), 0xcfeef8, { p: [0, 0.035, 0], jitter: 0.04, seed });
+  b.add(disc(1.15, 12), 0xd6f1fa, { p: [0, 0.06, 0], jitter: 0.04, seed });
   // obvious dark water: deep centre, slushy lighter ring
   b.add(cyl(0.62, 0.64, 0.06, 12), 0x2a5874, { p: [0, 0.05, 0], jitter: 0.02, seed: seed + 1 });
   b.add(cyl(0.48, 0.5, 0.065, 12), P.water, { p: [0, 0.052, 0], jitter: 0.02, seed: seed + 2 });
@@ -170,7 +171,7 @@ export function iceHole(seed = 0): PropSpec {
   b.add(cyl(0.018, 0.018, 0.7, 4), P.woodDark, { p: [0.95, 0.4, 0.35] });
   b.add(box(0.26, 0.18, 0.01), P.coatRust, { p: [1.08, 0.66, 0.35] });
   return {
-    layers: [{ name: 'ice', b: ice, mat: 'ice', shadow: false }, { name: 'body', b }],
+    layers: [{ name: 'body', b }],
     markers: { water: [0, 0.09, 0] },
     userData: { radius: 1.1, walkable: true },
   };

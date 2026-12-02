@@ -4,6 +4,11 @@ import { PALETTE } from './palette';
 
 let _mats: ReturnType<typeof make> | null = null;
 
+/** Vertex colours >= GLOW_OFFSET - 0.5 (red channel) are self-lit parts of a std mesh (see make()). */
+export const GLOW_OFFSET = 3.0;
+/** Brightness of self-lit std parts (they go through tone mapping, the old glow material did not). */
+const GLOW_GAIN = 1.45;
+
 /** Debug/compare switches (gallery only). Must be set before the first model is built. */
 export const RENDER_FLAGS = { standardMaterials: false, unskinnedCharacters: false };
 
@@ -21,6 +26,24 @@ function make() {
   /** Default: flat-shaded, matte, vertex coloured. */
   const std = matte({ vertexColors: true, flatShading: true, roughness: 0.82 });
   std.name = 'fk-std';
+  // Self-lit parts (windows, lanterns, lamp glass) live in the same meshes as the props they belong to
+  // (one draw call): their vertex colours are stored with +GLOW_OFFSET, and drawn unlit at that colour.
+  std.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float fkGlow = step( ${(GLOW_OFFSET - 0.5).toFixed(1)}, vColor.r );
+        vec3 fkGlowCol = ( vColor.rgb - ${GLOW_OFFSET.toFixed(1)} ) * fkGlow;
+        diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.0 ), fkGlow );`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        totalEmissiveRadiance += fkGlowCol * ${GLOW_GAIN.toFixed(2)};`,
+      );
+  };
+  std.customProgramCacheKey = () => 'fk-std-glow';
   /** Unlit glow for flames, windows, lamps (vertex coloured). Bloom-friendly when tone mapping is on. */
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   glow.name = 'fk-glow';

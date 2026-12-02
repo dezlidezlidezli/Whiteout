@@ -6,7 +6,7 @@
 // shade of the same tint). Face, eyes, scarf, boots and ice have tintMask = 0 and keep their
 // colours. Without instanceColor (or with white) the villager shows its neutral base colours.
 import * as THREE from 'three';
-import { Builder, box, cone, cyl, ico, lathe, octa, sphere } from './geo';
+import { Builder, box, boxOpen, cone, coneOpen, cyl, cylCaps, ico, lathe, octa, sphere } from './geo';
 import { mats } from './materials';
 import { PALETTE as P } from './palette';
 import type { CrowdMeshDef } from './index';
@@ -22,15 +22,17 @@ function thawed(): THREE.BufferGeometry {
   // coat (tinted, saturated by instanceColor)
   b.add(lathe([[0.27, 0.12], [0.29, 0.3], [0.24, 0.6], [0.08, 0.72]], 8), COAT_BASE, { mask: 1 });
   // arms (tinted)
-  for (const sx of [-1, 1]) b.add(cyl(0.065, 0.075, 0.32, 4), COAT_BASE, { mask: 1, p: [sx * 0.29, 0.44, 0.02], r: [0, 0, sx * 0.35] });
+  // (the shoulder end of each arm is buried in the coat: no cap there)
+  for (const sx of [-1, 1]) b.add(cylCaps(0.065, 0.075, 0.32, 4, { bottom: true }), COAT_BASE, { mask: 1, p: [sx * 0.29, 0.44, 0.02], r: [0, 0, sx * 0.35] });
   // chunky cream scarf ring + tail down the back (reads from behind and above)
   b.add(cyl(0.19, 0.22, 0.1, 8, true), P.cream, { mask: 0, p: [0, 0.71, 0] });
-  b.add(box(0.11, 0.3, 0.04), P.cream, { mask: 0, p: [0.07, 0.56, -0.24], r: [0.25, 0, 0.1] });
+  b.add(boxOpen(0.11, 0.3, 0.04, ['front']), P.cream, { mask: 0, p: [0.07, 0.56, -0.24], r: [0.25, 0, 0.1] });
   // boots
-  for (const sx of [-1, 1]) b.add(box(0.15, 0.13, 0.22), P.boot, { mask: 0, p: [sx * 0.11, 0.065, 0.03] });
+  for (const sx of [-1, 1]) b.add(boxOpen(0.15, 0.13, 0.22, ['bottom']), P.boot, { mask: 0, p: [sx * 0.11, 0.065, 0.03] });
   // head: rosy skin, hair at the back
-  b.add(sphere(0.24, 7, 5), P.skin, { mask: 0, p: [0, 0.95, 0], back: P.hair, frontZ: 0.1 });
-  for (const sx of [-1, 1]) b.add(box(0.05, 0.075, 0.03), P.eye, { mask: 0, p: [sx * 0.085, 0.95, 0.225] });
+  // (the lowest ring of the head sits inside the scarf: left out; same rows as a full 7x5 sphere)
+  b.add(new THREE.SphereGeometry(0.24, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.8), P.skin, { mask: 0, p: [0, 0.95, 0], back: P.hair, frontZ: 0.1 });
+  for (const sx of [-1, 1]) b.add(boxOpen(0.05, 0.075, 0.03, ['back']), P.eye, { mask: 0, p: [sx * 0.085, 0.95, 0.225] });
   // knitted hat (tinted, darker) sits back so the face reads from above; cream bobble
   b.add(lathe([[0.255, 0], [0.22, 0.12], [0.0, 0.24]], 8), HAT_BASE, { mask: 1, p: [0, 1.04, -0.03], r: [-0.25, 0, 0] });
   b.add(octa(0.075), P.cream, { mask: 0, p: [0, 1.29, -0.09] });
@@ -56,17 +58,17 @@ function frozen(): THREE.BufferGeometry {
   b.add(cyl(0.075, 0.08, 0.62, 4), P.frozenArm, { mask: 0.5, p: [0.02, 0.5, 0.25], r: [0.15, 0.2, Math.PI / 2 - 0.2], ...ft });
   b.add(cyl(0.075, 0.08, 0.6, 4), P.frozenArmDark, { mask: 0.5, p: [-0.02, 0.42, 0.27], r: [-0.05, -0.15, Math.PI / 2 + 0.22], ...ft });
   // scarf tail frozen stiff down the back (a hint of faded colour)
-  b.add(box(0.1, 0.3, 0.04), P.frozenScarf, { mask: 0, p: [-0.08, 0.55, -0.24], r: [0.3, 0.1, -0.15], ...ft });
+  b.add(boxOpen(0.1, 0.3, 0.04, ['front']), P.frozenScarf, { mask: 0, p: [-0.08, 0.55, -0.24], r: [0.3, 0.1, -0.15], ...ft });
   // bowed head: cold grey face patch at the front, frosted hair at the back
-  b.add(sphere(0.21, 6, 4), P.frozenSkin, { mask: 0, p: [0.02, 0.84, 0.13], front: P.frozenFace, back: P.frozenHair, frontZ: 0.15, bottom: P.frozenHair, topY: 0.5 });
+  b.add(new THREE.SphereGeometry(0.21, 6, 3, 0, Math.PI * 2, 0, Math.PI * 0.75), P.frozenSkin, { mask: 0, p: [0.02, 0.84, 0.13], front: P.frozenFace, back: P.frozenHair, frontZ: 0.15, bottom: P.frozenHair, topY: 0.5 });
   // narrow slumped hat, tipped forward and to one side, with a snow cap
   b.add(lathe([[0.2, 0], [0.16, 0.12], [0.0, 0.24]], 7), P.frozenHat, { mask: 0.5, p: [0.03, 0.96, 0.08], r: [0.35, 0, -0.3], top: FROST, topY: 0.6 });
   b.add(ico(0.1, 0), FROST, { mask: 0, p: [0.09, 1.14, 0.12], s: [1.2, 0.55, 1] });
   // icicles on the hat brim and one elbow
   const ic: [number, number, number, number][] = [[0.17, 0.94, 0.24, 0.17], [-0.12, 0.98, 0.25, 0.12], [-0.36, 0.44, 0.24, 0.16]];
-  for (const [x, y, z, h] of ic) b.add(cone(0.035, h, 3), P.iceTeal, { mask: 0, p: [x, y - h / 2, z], r: [Math.PI, 0, 0] });
+  for (const [x, y, z, h] of ic) b.add(coneOpen(0.035, h, 3), P.iceTeal, { mask: 0, p: [x, y - h / 2, z], r: [Math.PI, 0, 0] });
   // chunky irregular ice block locking the feet, plus one leaning shard
-  b.add(cyl(0.31, 0.4, 0.36, 7), P.frozenIce, { mask: 0, p: [0.02, 0.18, 0.02], r: [0.06, 0, -0.05], jitter: 0.07, seed: 3, top: FROST, topY: 0.6 });
+  b.add(cylCaps(0.31, 0.4, 0.36, 7, { top: true }), P.frozenIce, { mask: 0, p: [0.02, 0.18, 0.02], r: [0.06, 0, -0.05], jitter: 0.07, seed: 3, top: FROST, topY: 0.6 });
   b.add(octa(0.16), P.iceTeal, { mask: 0, p: [0.3, 0.3, -0.12], s: [0.7, 1.7, 0.6], r: [0.2, 0.4, -0.45] });
   return b.build();
 }

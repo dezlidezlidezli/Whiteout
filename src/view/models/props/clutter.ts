@@ -271,7 +271,7 @@ export function bush(seed = 0): PropSpec {
     const s = 0.35 + r() * 0.2;
     b.add(ico(s, 1), pick(r, greens), { p: [Math.cos(a) * d, s * 0.8, Math.sin(a) * d], s: [1, 0.8, 1], jitter: s * 0.15, seed: seed * 7 + i, top: P.snow, topY: 0.55, shade: 0.06 });
   }
-  if (seed % 3 !== 2) for (let i = 0; i < 6; i++) b.add(sphere(0.035, 4, 3), P.berry, { p: [(r() - 0.5) * 0.8, 0.3 + r() * 0.35, (r() - 0.5) * 0.8] });
+  if (seed % 3 !== 2) for (let i = 0; i < 6; i++) b.add(octa(0.04), P.berry, { p: [(r() - 0.5) * 0.8, 0.3 + r() * 0.35, (r() - 0.5) * 0.8] });
   return { layers: [{ name: 'body', b }], userData: { radius: 0.6, decor: true } };
 }
 
