@@ -89,6 +89,7 @@ export class View {
   private skate: SkateView | null = null;
   private padNote: { id: string; t: number } | null = null;
   private viewFrustum = new THREE.Frustum();
+  private horizon!: Horizon;
   /** Debug: draw everything (no per-item/per-body view culling). */
   noCull = false;
   /** Opening framing (first seconds of a new game): frame the yard's first stations until the player sets off. */
@@ -254,7 +255,7 @@ export class View {
     this.arrow = new GuideArrow(this.scene);
     this.sky = new Sky(this.scene, fogC);
     // Beyond the valley: snowfield, forest silhouettes and ridgelines (no hard world edge from any camera).
-    new Horizon(this.scene, this.data.bounds);
+    this.horizon = new Horizon(this.scene, this.data.bounds);
     this.playerRing = makePlayerRing();
     this.scene.add(this.playerRing);
     this.setSim(sim);
@@ -488,7 +489,7 @@ export class View {
     if (typeof document === 'undefined') return;
     const W = innerWidth;
     const H = innerHeight;
-    for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-ui], .fk-pill, .fk-btn'))) {
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-ui], .fk-pill, .fk-btn, .fk-ord, .fk-ord-season'))) {
       const r = el.getBoundingClientRect();
       // Buttons and pills only (the wide quest chip would make labels jump about).
       if (r.width === 0 || r.height === 0 || r.top > H * 0.45 || r.width > W * 0.45) continue;
@@ -500,22 +501,28 @@ export class View {
     const cam = this.rig.camera;
     if (performance.now() - this.hudRectsT > 500) this.readHudRects();
     const avoid = this.hudRects;
-    const placed: { x: number; y: number; depth: number; pv: PadVisual }[] = [];
+    const placed: { x: number; y: number; d: number; pv: PadVisual }[] = [];
+    const pl = this.sim.state.player;
     for (const pv of this.pads.values()) {
       const r = pv.keepOnScreen(cam, 0, avoid);
-      if (r) placed.push({ ...r, pv });
+      if (r) placed.push({ x: r.x, y: r.y, d: Math.hypot(pv.def.x - pl.x, pv.def.z - pl.z), pv });
+      else pv.declutter = 1;
     }
-    placed.sort((a, b) => a.depth - b.depth); // nearest first keeps its spot
-    const taken: { x: number; y: number }[] = [];
+    // Declutter: the pad nearest the player keeps its full label; a label that would touch one already
+    // placed shrinks to just its price, and if even that would touch, it fades out.
+    placed.sort((a, b) => a.d - b.d);
+    const taken: { x0: number; x1: number; y0: number; y1: number }[] = [];
+    const free = (x: number, y: number, hw: number, hh: number) => !taken.some((t) => x + hw > t.x0 && x - hw < t.x1 && y + hh > t.y0 && y - hh < t.y1);
     for (const q of placed) {
-      let lift = 0;
-      let y = q.y;
-      for (let k = 0; k < 3 && taken.some((t) => Math.abs(t.x - q.x) < 0.55 && Math.abs(t.y - y) < 0.12); k++) {
-        lift += 1.25;
-        y += 0.13;
-      }
-      if (lift > 0) q.pv.keepOnScreen(cam, lift, avoid);
-      taken.push({ x: q.x, y });
+      const cx = q.x - q.pv.labelSlideNdc();
+      const cy = q.y - 0.06;
+      if (free(cx, cy, 0.26, 0.085)) {
+        q.pv.declutter = 1;
+        taken.push({ x0: cx - 0.26, x1: cx + 0.26, y0: cy - 0.085, y1: cy + 0.085 });
+      } else if (free(cx, cy + 0.02, 0.17, 0.055)) {
+        q.pv.declutter = 0.62;
+        taken.push({ x0: cx - 0.17, x1: cx + 0.17, y0: cy + 0.02 - 0.055, y1: cy + 0.02 + 0.055 });
+      } else q.pv.declutter = 0;
     }
   }
 
@@ -1463,6 +1470,10 @@ export class View {
     }
     if (s.population !== this.lastPop) this.lastPop = s.population;
 
+    // The far ridgelines only matter to cameras that look out towards the horizon (title, reveal pans,
+    // finale); the gameplay camera looks down into fog there, so they are skipped (3 draws, ~4k triangles).
+    const fwd = this.rig.camera.getWorldDirection(_tmp);
+    this.horizon.root.visible = this.title || fwd.y > -0.6;
     this.sky.update(t, this.rig.camera.position);
     if (!this.skipRender) this.renderer.render(this.scene, this.rig.camera);
   }

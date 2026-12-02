@@ -229,12 +229,14 @@
 .fk-hint {
   position: absolute;
   left: 50%;
-  bottom: calc(var(--fk-bottom) + 24vh);
+  /* Low on the screen, clear of the yard and the first target the guide arrow points at. */
+  bottom: calc(var(--fk-bottom) + 22px);
   transform: translateX(-50%);
-  padding: 10px 18px;
-  border-radius: 18px;
+  padding: 8px 16px;
+  border-radius: 16px;
   background: rgba(20, 28, 50, 0.7);
-  font-size: 17px;
+  font-size: 15px;
+  white-space: nowrap;
   text-align: center;
   animation: fk-breathe 2.2s ease-in-out infinite;
   transition: opacity 0.4s;

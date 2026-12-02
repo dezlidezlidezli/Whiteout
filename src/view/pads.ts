@@ -235,6 +235,9 @@ export class PadVisual {
   private label = new PadLabel();
   private labelMesh: THREE.Mesh;
   private icon: THREE.Object3D;
+  /** Declutter target for the label (see update). */
+  declutter = 1;
+  private dScale = 1;
   private shown = 0;
   private wasVisible = false;
   private fillShown = 0;
@@ -317,7 +320,10 @@ export class PadVisual {
     // Pulse when the player can afford it right now.
     const affordable = !locked && rem.embers > 0 && sim.state.embers >= rem.embers;
     const pulse = affordable ? 1 + Math.max(0, Math.sin(time * 5)) * 0.08 : 1;
-    this.labelMesh.scale.setScalar(pulse);
+    // Declutter (set by the view): 1 = full label, ~0.62 = just the price, 0 = faded out.
+    this.dScale += (this.declutter - this.dScale) * Math.min(1, dt * 10);
+    this.labelMesh.scale.setScalar(pulse * Math.max(0.001, this.dScale));
+    (this.labelMesh.material as THREE.MeshBasicMaterial).opacity = Math.min(1, this.dScale / 0.5);
     if (affordable) this.fillMat.uniforms.uHot.value = Math.max(this.fillMat.uniforms.uHot.value, 0.25 + Math.sin(time * 5) * 0.15);
     this.icon.rotation.y = time * 0.9;
     this.icon.position.y = 0.32 + Math.sin(time * 2.2) * 0.05 + this.hot * 0.15;
@@ -328,6 +334,11 @@ export class PadVisual {
    * (by the minimum distance) with a tether back to the pad; fully off-screen pads hide their label.
    * `lift` stacks a label one label-height higher when it would overlap a nearer label.
    */
+  /** How far (NDC) the label currently slides sideways from its pad. */
+  labelSlideNdc(): number {
+    return -this.labelMesh.position.x / 4.8;
+  }
+
   keepOnScreen(cam: THREE.Camera, lift = 0, avoid: { x0: number; x1: number; y0: number; y1: number }[] = []): { x: number; y: number; depth: number } | null {
     if (!this.root.visible) return null;
     _lp.set(this.def.x, this.root.position.y + 1.6, this.def.z).project(cam);

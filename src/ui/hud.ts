@@ -78,11 +78,23 @@ export class Hud {
   private floats: Floater[] = [];
   private sheet: SettingsSheet;
   private toastQueue: { text: string; kind: string }[] = [];
+  /** Safe-area insets in px (read from the CSS variables via a probe element, refreshed on resize). */
+  private safe = { top: 0, right: 0, bottom: 0, left: 0 };
+  private readSafe(): void {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;visibility:hidden;top:var(--fk-top);right:var(--fk-right);bottom:var(--fk-bottom);left:var(--fk-left);';
+    this.root.appendChild(probe);
+    const cs = getComputedStyle(probe);
+    this.safe = { top: parseFloat(cs.top) || 0, right: parseFloat(cs.right) || 0, bottom: parseFloat(cs.bottom) || 0, left: parseFloat(cs.left) || 0 };
+    probe.remove();
+  }
   private toastBusy = 0;
 
   constructor(parent: HTMLElement, settings: SettingsApi) {
     this.root = h('div', 'fk-ui');
     parent.appendChild(this.root);
+    this.readSafe();
+    window.addEventListener('resize', () => this.readSafe());
     this.floaters = h('div', 'fk-floaters');
     this.root.appendChild(this.floaters);
 
@@ -320,7 +332,14 @@ export class Hud {
       const k = f.t / f.max;
       const rise = (1 - Math.pow(1 - k, 2)) * 60;
       const sc = k < 0.15 ? 0.6 + (k / 0.15) * 0.6 : 1.2 - Math.min(0.2, (k - 0.15) * 0.6);
-      f.el.style.transform = `translate(${p.x}px, ${p.y - rise}px) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
+      // Never cut off at a screen edge: keep the whole popup inside the safe area.
+      const hw = ((f.el.offsetWidth || 40) * sc) / 2 + 10;
+      const hh = ((f.el.offsetHeight || 24) * sc) / 2 + 6;
+      const W = window.innerWidth;
+      const H = window.innerHeight;
+      const x = Math.max(hw + this.safe.left, Math.min(W - hw - this.safe.right, p.x));
+      const y = Math.max(hh + this.safe.top, Math.min(H - hh - this.safe.bottom, p.y - rise));
+      f.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
       f.el.style.opacity = String(k > 0.7 ? (1 - k) / 0.3 : 1);
       f.el.style.visibility = p.on ? 'visible' : 'hidden';
     }

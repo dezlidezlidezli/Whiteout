@@ -2,6 +2,7 @@
 // conveyors and the Hearth. Station props come from createProp; repeated props are instanced.
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { DecorDef, GameData, ItemKind, StationDef } from '../data/types';
 import type { NodeState, Sim } from '../sim';
 import { PropInstancer, trs } from './instancer';
@@ -81,29 +82,26 @@ const NODE_SCALE = 0.82;
 function boardedHatch(w: number, d: number): THREE.Object3D {
   const g = new THREE.Group();
   g.name = 'counterHatch';
-  const wood = new THREE.MeshLambertMaterial({ color: 0x8a5a34 });
-  const dark = new THREE.MeshLambertMaterial({ color: 0x5a3a22 });
-  const snow = new THREE.MeshLambertMaterial({ color: 0xeef4fb });
+  // Built as three merged meshes (one per colour): it stands in every unbuilt counter gap.
+  const parts: Record<string, THREE.BufferGeometry[]> = { wood: [], dark: [], snow: [] };
+  const add = (key: string, geo: THREE.BufferGeometry, x: number, y: number, z: number, rz = 0) => {
+    geo.applyMatrix4(new THREE.Matrix4().makeRotationZ(rz).setPosition(x, y, z));
+    parts[key].push(geo);
+  };
   const t = Math.min(0.24, d);
-  for (let i = 0; i < 5; i++) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.2, t), i % 2 ? wood : dark);
-    m.position.set(0, 0.12 + i * 0.22, ((i * 37) % 5) * 0.004);
+  for (let i = 0; i < 5; i++) add(i % 2 ? 'wood' : 'dark', new THREE.BoxGeometry(w, 0.2, t), 0, 0.12 + i * 0.22, ((i * 37) % 5) * 0.004);
+  for (const s of [-1, 1]) {
+    add('dark', new THREE.BoxGeometry(0.2, 1.4, t + 0.1), s * (w / 2 - 0.1), 0.7, 0);
+    add('dark', new THREE.BoxGeometry(Math.hypot(w - 0.4, 0.8), 0.12, 0.08), 0, 0.6, s * (t / 2 + 0.04), s * Math.atan2(0.8, w - 0.4));
+  }
+  add('snow', new THREE.BoxGeometry(w + 0.1, 0.1, t + 0.12), 0, 1.2, 0);
+  const cols: Record<string, number> = { wood: 0x8a5a34, dark: 0x5a3a22, snow: 0xeef4fb };
+  for (const k of Object.keys(parts)) {
+    const m = new THREE.Mesh(mergeGeometries(parts[k])!, new THREE.MeshLambertMaterial({ color: cols[k] }));
     m.castShadow = true;
     m.receiveShadow = true;
     g.add(m);
   }
-  for (const s of [-1, 1]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.4, t + 0.1), dark);
-    post.position.set(s * (w / 2 - 0.1), 0.7, 0);
-    g.add(post);
-    const brace = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(w - 0.4, 0.8), 0.12, 0.08), dark);
-    brace.position.set(0, 0.6, s * (t / 2 + 0.04));
-    brace.rotation.z = s * Math.atan2(0.8, w - 0.4);
-    g.add(brace);
-  }
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.1, t + 0.12), snow);
-  cap.position.y = 1.2;
-  g.add(cap);
   return g;
 }
 

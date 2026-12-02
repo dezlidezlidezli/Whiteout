@@ -573,7 +573,9 @@ export class DressingView {
         this.solidMeshes.push(m);
       }
       for (const roots of edgeGroups) {
-        for (const m of mergeStatic(roots, true, quality >= 1)) {
+        // Edge runs never cast real shadows: they stand at the yard and valley rims, mostly in the fog, and
+        // casting them doubled their cost through the shadow pass.
+        for (const m of mergeStatic(roots, true, false)) {
           group.add(m);
           this.solidMeshes.push(m);
         }
