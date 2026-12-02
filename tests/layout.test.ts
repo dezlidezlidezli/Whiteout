@@ -3,6 +3,7 @@
 // Footprints here are VISUAL radii (how big the model looks), not collision solids.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ALL_MECHANICS, FLAT_DECOR, FOOTPRINT, FROST_SOLID_HALF, GAME_DATA, NATURAL_DECOR, PROP_SOLID, TOLERANCE, segDist, tentLevel, wallGoneBy, wallSolids, withMechanics, edgeCircles } from '../src/data';
+import { fitBoxes, HEARTH_FOOTPRINT, HEARTH_SOLID_R, MODEL_FOOTPRINT, TENT_SOLID_R } from '../src/data/footprint';
 import type { CounterDef, GameData, Vec2 } from '../src/data';
 import { Sim } from '../src/sim';
 import { queueSlotPos } from '../src/sim/agents';
@@ -521,14 +522,114 @@ for (const [name, data] of CONFIGS) describe(`world layout: ${name}`, () => {
       }
       if (cut > (st.type === 'shelf' ? 0 : 6)) bad.push(`${st.id}'s zone cut by a wall (${cut}/16)`);
     }
-    // 4. Orphan solids: a decor solid sits under its prop and is no bigger than what is drawn.
-    for (const d of D.decor) {
-      if (!d.solid) continue;
-      const r = 'r' in d.solid ? d.solid.r : Math.max(d.solid.hw, d.solid.hd);
-      const fp = R(d.model, 0.8) * (d.scale ?? 1);
-      if (r > fp + 0.3 && d.model !== 'fallenLog' && d.model !== 'cabin') bad.push(`${d.id} (${d.model}) solid ${r.toFixed(2)} wider than its drawing ${fp.toFixed(2)}`);
-    }
     expect(bad).toEqual([]);
+  });
+
+  it('drawn = solid: every solid prop/station/building covers its walking-height footprint, and no more', () => {
+    // TOL: the footprint shrunk by TOL must be inside the prop's solid(s), and the solid(s) must lie inside the
+    // footprint grown by TOL. 0.35 m is under the walker's radius (0.4 m): a sliver that small never lets the
+    // body pass into what is drawn. Circles fitted to square-ish props lose their corners, so circle solids
+    // are held to the footprint's inscribed circle (shrunk by TOL) and its circumscribed circle (grown by TOL).
+    const TOL = 0.35;
+    // Exempt, with reasons:
+    //  - pine / pineSnowy: the view fits each drawn tree to its solid (world.ts treeFit), not the reverse;
+    //  - counters: authored boxes that exactly fill their gap in a yard wall (wall audits cover them);
+    //  - nodes (ice holes, ore veins, choppable pines): worked from beside them; their solid is the core you
+    //    cannot step into (an ice hole is a hole);
+    //  - hearth, beacon, tents: round models with round solids checked by the circle rule below.
+    const EXEMPT = new Set(['pine', 'pineSnowy', 'counter']);
+    const bad: string[] = [];
+    const checks: { id: string; model: string; x: number; z: number; rot: number; scale: number; solid: NonNullable<(typeof D.decor)[number]['solid']>; extra: (typeof D.decor)[number]['extraSolids'] }[] = [];
+    for (const d of D.decor) if (d.solid) checks.push({ id: d.id, model: d.model, x: d.x, z: d.z, rot: d.rot ?? 0, scale: d.scale ?? 1, solid: d.solid, extra: d.extraSolids });
+    for (const st of D.stations) {
+      if (!st.solid || st.type === 'node') continue;
+      const m = (st as { model?: string }).model ?? st.type;
+      checks.push({ id: st.id, model: m, x: st.x, z: st.z, rot: st.rot ?? 0, scale: 1, solid: st.solid, extra: st.extraSolids });
+    }
+    // Raised tents and the Hearth at every level (round solids applied by the sim).
+    D.camp.tentSpots.forEach((t, i) => checks.push({ id: `tent${i}`, model: 'tent', x: t.x, z: t.z, rot: 0, scale: 1, solid: { r: TENT_SOLID_R }, extra: undefined }));
+    for (let lv = 1; lv <= HEARTH_SOLID_R.length; lv++) {
+      const f = HEARTH_FOOTPRINT[lv - 1];
+      const hx = (f.x1 - f.x0) / 2;
+      const hz = (f.z1 - f.z0) / 2;
+      const r = HEARTH_SOLID_R[lv - 1];
+      if (r < Math.min(hx, hz) - TOL || r > Math.hypot(hx, hz) + TOL) bad.push(`hearth L${lv}: circle ${r} vs drawing ${hx.toFixed(2)} x ${hz.toFixed(2)}`);
+    }
+    for (const c of checks) {
+      if (EXEMPT.has(c.model) || c.id === 'hearth') continue;
+      const f = MODEL_FOOTPRINT[c.model];
+      if (!f) {
+        bad.push(`${c.id} (${c.model}) is solid but its walking-height footprint is not measured (footprint.ts)`);
+        continue;
+      }
+      if ('r' in c.solid) {
+        // Round solid: within the footprint's inscribed and circumscribed circles (TOL either way).
+        const hx = ((f.x1 - f.x0) / 2) * c.scale;
+        const hz = ((f.z1 - f.z0) / 2) * c.scale;
+        const inner = Math.min(hx, hz);
+        const outer = Math.hypot(hx, hz);
+        if (c.solid.r < inner - TOL) bad.push(`${c.id} (${c.model}) circle ${c.solid.r.toFixed(2)} leaves ${(inner - c.solid.r).toFixed(2)} m of its drawing walkable`);
+        if (c.solid.r > outer + TOL) bad.push(`${c.id} (${c.model}) circle ${c.solid.r.toFixed(2)} reaches past its drawing (${outer.toFixed(2)})`);
+        continue;
+      }
+      const boxes = fitBoxes(c.model, c.rot, c.scale);
+      if (!boxes) {
+        bad.push(`${c.id} (${c.model}) box solid at a rotation that is not a quarter turn (${c.rot.toFixed(2)})`);
+        continue;
+      }
+      const solids = [c.solid as { hw: number; hd: number; ox?: number; oz?: number }, ...(c.extra ?? [])].map((b) => ({ x: (b.ox ?? 0), z: (b.oz ?? 0), hw: b.hw, hd: b.hd }));
+      const inAny = (x: number, z: number, grow: number, list: { x: number; z: number; hw: number; hd: number }[]) =>
+        list.some((b) => Math.abs(x - b.x) <= b.hw + grow + 1e-6 && Math.abs(z - b.z) <= b.hd + grow + 1e-6);
+      const fps = boxes.map((b) => ({ x: b.ox, z: b.oz, hw: b.hw, hd: b.hd }));
+      // Every point of the drawing (shrunk by TOL) is solid; every point of the solid is drawn (grown by TOL).
+      for (const [from, into, grow, msg] of [[fps, solids, 0, 'walkable inside its drawing'], [solids, fps, TOL, 'solid beyond its drawing']] as const) {
+        for (const b of from) {
+          const shrink = from === fps ? TOL : 0;
+          for (let u = -1; u <= 1; u += 0.25) for (let v = -1; v <= 1; v += 0.25) {
+            const x = b.x + u * Math.max(0, b.hw - shrink);
+            const z = b.z + v * Math.max(0, b.hd - shrink);
+            if (!inAny(x, z, grow, into as { x: number; z: number; hw: number; hd: number }[])) {
+              bad.push(`${c.id} (${c.model}): ${msg} at (${(c.x + x).toFixed(1)}, ${(c.z + z).toFixed(1)})`);
+              u = v = 2;
+            }
+          }
+        }
+      }
+    }
+    expect([...new Set(bad)]).toEqual([]);
+  });
+
+  it('the Open Season caravan parks on an authored spot clear of everything, solid once it arrives', () => {
+    const c = D.endless.caravan;
+    const [b] = fitBoxes('caravan', c.rot)!;
+    const cx = c.x + b.ox;
+    const cz = c.z + b.oz;
+    const gap = (x: number, z: number) => Math.hypot(Math.max(Math.abs(x - cx) - b.hw, 0), Math.max(Math.abs(z - cz) - b.hd, 0));
+    const bad: string[] = [];
+    const sim = new Sim(D, { seed: 1 });
+    sim.setHearth(5);
+    for (const p of D.pads) if (!p.group) sim.completePad(p.id);
+    const before = sim.allSolids().length;
+    for (const s of sim.allSolids()) {
+      const d = s.kind === 'circle' ? gap(s.x, s.z) - s.r : Math.max(Math.abs(s.x - cx) - s.hw - b.hw, Math.abs(s.z - cz) - s.hd - b.hd);
+      if (d < 0.3) bad.push(`caravan touches a solid at (${s.x.toFixed(1)}, ${s.z.toFixed(1)})`);
+    }
+    for (const p of D.pads) if (gap(p.x, p.z) < FOOTPRINT.pad + 0.2) bad.push(`caravan on ${p.id}`);
+    for (const st of D.stations) if (gap(st.x, st.z) < st.reach) bad.push(`caravan in ${st.id}'s zone`);
+    for (const d of D.decor) if (!d.id.startsWith('tree') && gap(d.x, d.z) < R(d.model) * (d.scale ?? 1)) bad.push(`caravan on ${d.id}`);
+    for (const a of D.dressing) for (const l of a.landmarks) if (gap(l.x, l.z) < R(l.prop, 0.6)) bad.push(`caravan on landmark ${l.prop}`);
+    for (const st of D.stations) if (st.type === 'counter') for (let i = 0; i < (st as CounterDef).queueLen; i++) {
+      const q = queueSlotPos(st as CounterDef, i);
+      if (gap(q.x, q.z) < 0.6) bad.push(`caravan in ${st.id}'s crowd`);
+    }
+    const reach = sim.navGrid().reach(D.playerStart.x, D.playerStart.z);
+    if (!reach.at(cx + b.hw + 0.8, cz) && !reach.at(cx - b.hw - 0.8, cz) && !reach.at(cx, cz + b.hd + 0.8) && !reach.at(cx, cz - b.hd - 0.8)) bad.push('caravan out of reach');
+    // Solid from the moment Open Season starts.
+    sim.state.finale = { phase: 'done', t: 0, progress: 1 };
+    sim.invalidateSolids();
+    expect(sim.allSolids().length).toBe(before + 1);
+    expect(sim.navGrid().isFree(cx, cz)).toBe(false);
+    expect([...new Set(bad)]).toEqual([]);
   });
 
   it('small props are never a surprise: every instance of a model is solid alike, or walk-through', () => {

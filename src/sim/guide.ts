@@ -35,7 +35,7 @@ export function computeGuide(sim: Sim): GuideTarget | null {
     // It can only be set down at the Hearth while there is still something it could light.
     const srcs = wantsFlame(sim) ? flameSources(sim).filter((x) => x.id === 'hearth') : flameSources(sim);
     const src = srcs.reduce((a, b) => (dist(sim, b.x, b.z) < dist(sim, a.x, a.z) ? b : a));
-    return spot(src.x, src.z, `flame:${src.id}`, src.id === 'hearth' ? 1.9 : 0.9);
+    return spot(src.x, src.z, `flame:${src.id}`, src.id === 'hearth' ? sim.hearthRadius() + 0.65 : 0.9);
   }
   const wanted = wantedItems(sim, q.goal.type === 'pad' && !q.guide ? { pad: q.goal.pad } : g);
   // Carrying goods an Open Season order wants: hand those in first (that frees the pack) instead of unloading junk.
@@ -759,7 +759,7 @@ function flameGuide(sim: Sim, target: 'trail' | 'beacon' | 'festival'): GuideTar
   if (!goal) return target === 'beacon' ? null : earn(sim);
   const srcs = flameSources(sim);
   const nearGoal = (g: { x: number; z: number }) => srcs.reduce((a, b) => (Math.hypot(b.x - g.x, b.z - g.z) < Math.hypot(a.x - g.x, a.z - g.z) ? b : a));
-  const toSource = (s: { id: string; x: number; z: number }) => spot(s.x, s.z, `flame:${s.id}`, s.id === 'hearth' ? 1.9 : 0.9);
+  const toSource = (s: { id: string; x: number; z: number }) => spot(s.x, s.z, `flame:${s.id}`, s.id === 'hearth' ? sim.hearthRadius() + 0.65 : 0.9);
   if (!st.held) {
     if (sim.state.player.stack.length > 0) return emptyHands(sim) ?? earn(sim);
     return toSource(nearGoal(goal));

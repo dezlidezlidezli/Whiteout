@@ -457,6 +457,9 @@ export const LATE_LANES: Rect[] = [
 
 export const ENDLESS: EndlessDef = {
   board: ORDER_BOARD,
+  // World coordinates: just outside the lake's south fence, by the notice board, clear of the crowds' lanes,
+  // the counters' camera views and every prop (audited like any other building).
+  caravan: { x: 43.4, z: 10.0, rot: Math.PI / 2 },
   slots: 3,
   orders: [
     { item: 'fish', n: 24, value: 3, weight: 1 },

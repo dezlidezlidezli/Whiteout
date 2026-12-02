@@ -3,7 +3,7 @@
 
 import type { GameData, Solid } from '../src/data';
 import { Sim } from '../src/sim';
-import { inRects, pushOut } from '../src/sim/collision';
+import { pushOut } from '../src/sim/collision';
 
 export interface ReachMap {
   ok(x: number, z: number): boolean;
@@ -20,18 +20,9 @@ export function buildReach(data: GameData, cell = 0.2): ReachMap {
   sim.invalidateSolids();
   sim.invalidateRects();
   const solids: Solid[] = sim.allSolids();
-  const rects = sim.walkRects();
+  // Walls are the only blockers: the whole valley (data.bounds), solids only.
   const r = data.balance.playerRadius;
-  let x0 = Infinity;
-  let x1 = -Infinity;
-  let z0 = Infinity;
-  let z1 = -Infinity;
-  for (const rc of rects) {
-    x0 = Math.min(x0, rc.x0);
-    x1 = Math.max(x1, rc.x1);
-    z0 = Math.min(z0, rc.z0);
-    z1 = Math.max(z1, rc.z1);
-  }
+  const { x0, x1, z0, z1 } = data.bounds;
   const nx = Math.ceil((x1 - x0) / cell) + 1;
   const nz = Math.ceil((z1 - z0) / cell) + 1;
   const free = new Uint8Array(nx * nz);
@@ -39,7 +30,6 @@ export function buildReach(data: GameData, cell = 0.2): ReachMap {
     for (let i = 0; i < nx; i++) {
       const x = x0 + i * cell;
       const z = z0 + j * cell;
-      if (!inRects(x, z, r, rects)) continue;
       const q = { x, z };
       pushOut(q, r, solids);
       if (Math.hypot(q.x - x, q.z - z) < 1e-6) free[j * nx + i] = 1;

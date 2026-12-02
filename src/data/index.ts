@@ -6,6 +6,7 @@ import { MECH, mechDecor, mechStations } from './mechanics';
 import { ENDLESS, FINALE, LATE_DECOR, LATE_HELPERS, LATE_LANES, LATE_LINKS, LATE_PADS, LATE_STATIONS } from './late';
 import { applyPropSolids, PROP_SOLID } from './declutter';
 import { buildValley, growFringe } from './fringe';
+import { fitAll } from './solids';
 import { wallSolids } from './dressing';
 import { growForest, LAYOUT_REV, packTents, placeAreas } from './layout';
 export { tentLevel, wallGoneBy } from './layout';
@@ -61,7 +62,7 @@ const FULL_DATA: GameData = (() => {
   // The valley: an organic, solid tree line hugging the yards, crowds and lanes, and the storm fringe inside it.
   const wallBoxes = placed0.dressing.flatMap((a) => wallSolids([{ ...a, edges: a.edges }]).map((b) => ({ ...b, area: a.area })));
   const valley = buildValley(placed0, wallBoxes);
-  const solidR = (m: string) => (m === 'fallenLog' ? 1.0 : (PROP_SOLID[m] ?? 0.5));
+  const solidR = (m: string) => (m === 'fallenLog' ? 1.75 : (PROP_SOLID[m] ?? 0.5));
   const fringe = growFringe({ ...placed0, decor: applyPropSolids(placed0.decor) }, valley, wallBoxes, solidR);
   const dressing = placed0.dressing.map((a) =>
     a.area !== 'camp'
@@ -76,7 +77,9 @@ const FULL_DATA: GameData = (() => {
   );
   const placed = { ...placed0, dressing, bounds: valley.bounds };
   // Small props: one collision rule per model (solid with a small radius, or clearly walk-through).
-  return { ...placed, decor: applyPropSolids([...placed.decor, ...fringe.decor, ...growForest(placed, lanes, valley.loops)]) };
+  // Buildings and big props: collision fitted to what is drawn at walking height (footprint.ts).
+  const fitted = fitAll(applyPropSolids([...placed.decor, ...fringe.decor, ...growForest(placed, lanes, valley.loops)]), placed.stations);
+  return { ...placed, decor: fitted.decor, stations: fitted.stations };
 })();
 
 /**

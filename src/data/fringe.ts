@@ -376,9 +376,9 @@ export function growFringe(d: GameData, v: Valley, wallBoxes: { x: number; z: nu
   }
   // Clusters on a jittered grid: denser towards the tree line.
   let cluster = 0;
-  for (let j = 0; j < v.nz; j += 4) for (let i = 0; i < v.nx; i += 4) {
-    const cx = v.x0 + (i + r() * 4) * CELL;
-    const cz = v.z0 + (j + r() * 4) * CELL;
+  for (let j = 0; j < v.nz; j += 2) for (let i = 0; i < v.nx; i += 2) {
+    const cx = v.x0 + (i + r() * 2) * CELL;
+    const cz = v.z0 + (j + r() * 2) * CELL;
     if (!inValley(cx, cz)) continue;
     const dep = depthAt(cx, cz);
     const p = Math.max(0.12, Math.min(0.85, 1 - (dep - 3) / 9));
