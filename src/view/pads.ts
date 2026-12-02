@@ -73,7 +73,7 @@ function fillMaterial(): THREE.ShaderMaterial {
         float edge = smoothstep(0.42, 0.5, max(abs(vP.x - 0.5), abs(vP.y - 0.5)));
         c += edge * vec3(1.0, 0.6, 0.25) * (0.25 + 0.25 * sin(uTime * 3.0)) * (1.0 - uLocked);
         c += uHot * 0.25;
-        gl_FragColor = vec4(c, 0.96);
+        gl_FragColor = vec4(c, 1.0);
       }`,
   });
 }
@@ -238,6 +238,9 @@ export class PadVisual {
   /** Declutter target for the label (see update). */
   declutter = 1;
   private dScale = 1;
+  /** Metres within which pads show their 3D icon (the view lowers it on the Smooth tier). */
+  static iconRange = 10;
+  private iconShow = 1;
   private shown = 0;
   private wasVisible = false;
   private fillShown = 0;
@@ -248,9 +251,10 @@ export class PadVisual {
   constructor(def: PadDef) {
     this.def = def;
     const g = geos();
-    const base = new THREE.Mesh(g.baseGeo, baseMat);
-    base.receiveShadow = true;
-    this.root.add(base);
+    // (The slab under the fill was never seen — the opaque fill and the raised rim cover it — so it is not
+    // drawn: one draw fewer per pad, and Open Season shows dozens of pads.)
+    void g.baseGeo;
+    void baseMat;
     this.rim = new THREE.Mesh(g.rimGeo, rimMat);
     this.rim.castShadow = false;
     this.root.add(this.rim);
@@ -325,6 +329,13 @@ export class PadVisual {
     this.labelMesh.scale.setScalar(pulse * Math.max(0.001, this.dScale));
     (this.labelMesh.material as THREE.MeshBasicMaterial).opacity = Math.min(1, this.dScale / 0.5);
     if (affordable) this.fillMat.uniforms.uHot.value = Math.max(this.fillMat.uniforms.uHot.value, 0.25 + Math.sin(time * 5) * 0.15);
+    // Only pads near the player show their spinning 3D icon (each costs a few draws; in Open Season dozens
+    // of pads are in view). Far pads keep the rim, fill and price label.
+    const pl = sim.state.player;
+    const near = Math.hypot(this.def.x - pl.x, this.def.z - pl.z) < PadVisual.iconRange;
+    this.iconShow += ((near ? 1 : 0) - this.iconShow) * Math.min(1, dt * 6);
+    this.icon.visible = this.iconShow > 0.02;
+    this.icon.scale.setScalar(0.75 * this.iconShow);
     this.icon.rotation.y = time * 0.9;
     this.icon.position.y = 0.32 + Math.sin(time * 2.2) * 0.05 + this.hot * 0.15;
   }
@@ -419,7 +430,8 @@ function makeIcon(def: PadDef): THREE.Object3D {
   }
   o.traverse((c) => {
     const m = c as THREE.Mesh;
-    if (m.isMesh) m.castShadow = true;
+    // The little floating icon never casts a real shadow (it doubled its draws through the shadow pass).
+    if (m.isMesh) m.castShadow = false;
   });
   g.add(o);
   void PALETTE;

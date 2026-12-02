@@ -16,7 +16,7 @@ import { ItemBatcher } from './items';
 import { PALETTE } from './models';
 import { PadVisual } from './pads';
 import { WorldView } from './world';
-import { DressingView, skipCampFloor } from './dressing';
+import { DressingView, SHADOW_LAYER, skipCampFloor } from './dressing';
 import { SurfaceMap } from './surface';
 import { CollisionDebug } from './debugcol';
 import { edgeCircles, wallSolids } from '../data';
@@ -161,12 +161,16 @@ export class View {
     const sm0 = quality >= 2 ? 2048 : 1024;
     this.sun.shadow.mapSize.set(sm0, sm0);
     const sc = this.sun.shadow.camera;
-    sc.left = -15;
-    sc.right = 15;
-    sc.top = 17;
-    sc.bottom = -13;
+    // Sized to what the gameplay camera actually sees (plus a margin for casters just off-screen): a tighter
+    // box culls far casters from the shadow pass and spends the map's texels where they show.
+    sc.left = -11.5;
+    sc.right = 11.5;
+    sc.top = 15;
+    sc.bottom = -10.5;
     sc.near = 1;
     sc.far = 70;
+    // The shadow camera also sees the shadow-only proxy tiles of the merged dressing (see dressing.ts).
+    sc.layers.enable(SHADOW_LAYER);
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
@@ -176,6 +180,8 @@ export class View {
     this.world = new WorldView(this.scene, this.data, quality);
     this.surface = new SurfaceMap(this.data, skipCampFloor);
     this.dressing = new DressingView(this.scene, this.data, this.ground.uniforms, quality, this.surface);
+    this.dressing.setQuality(quality);
+    PadVisual.iconRange = quality >= 1 ? 10 : 4.5;
     this.world.setSurface(this.surface);
     this.conveyors = new ConveyorView(this.scene, this.data);
     this.conveyors.onAppear = (x, z) => this.world.onAppear(x, z, 0.5);
@@ -328,6 +334,8 @@ export class View {
     if (q === this.quality) return;
     const hadShadows = this.quality >= 1;
     this.quality = q;
+    this.dressing.setQuality(q);
+    PadVisual.iconRange = q >= 1 ? 10 : 4.5;
     const sm = q >= 2 ? 2048 : 1024;
     if (this.sun.shadow.mapSize.x !== sm) {
       this.sun.shadow.mapSize.set(sm, sm);
@@ -489,10 +497,10 @@ export class View {
     if (typeof document === 'undefined') return;
     const W = innerWidth;
     const H = innerHeight;
-    for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-ui], .fk-pill, .fk-btn, .fk-ord, .fk-ord-season'))) {
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-ui], .fk-pill, .fk-btn, .fk-ord, .fk-ord-season, .fk-quest'))) {
       const r = el.getBoundingClientRect();
       // Buttons and pills only (the wide quest chip would make labels jump about).
-      if (r.width === 0 || r.height === 0 || r.top > H * 0.45 || r.width > W * 0.45) continue;
+      if (r.width === 0 || r.height === 0 || r.top > H * 0.45 || (r.width > W * 0.45 && !el.classList.contains('fk-quest'))) continue;
       this.hudRects.push({ x0: (r.left / W) * 2 - 1, x1: (r.right / W) * 2 - 1, y0: 1 - (r.bottom / H) * 2, y1: 1 - (r.top / H) * 2 });
     }
   }
@@ -1473,7 +1481,12 @@ export class View {
     // The far ridgelines only matter to cameras that look out towards the horizon (title, reveal pans,
     // finale); the gameplay camera looks down into fog there, so they are skipped (3 draws, ~4k triangles).
     const fwd = this.rig.camera.getWorldDirection(_tmp);
-    this.horizon.root.visible = this.title || fwd.y > -0.6;
+    const lookOut = this.title || fwd.y > -0.6;
+    this.horizon.root.visible = lookOut;
+    // Same for the sky dome and aurora: the gameplay camera never sees above the horizon.
+    this.sky.mesh.visible = lookOut;
+    const aur = (this.sky as unknown as { aurora?: THREE.Object3D }).aurora;
+    if (aur) aur.visible = lookOut;
     this.sky.update(t, this.rig.camera.position);
     if (!this.skipRender) this.renderer.render(this.scene, this.rig.camera);
   }

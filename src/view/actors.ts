@@ -118,6 +118,8 @@ export class Actors {
       const def = this.data.helpers.find((d) => d.id === id);
       const role = (ROLES.includes(def?.model as CharacterRole) ? def!.model : 'porter') as CharacterRole;
       const rig = createCharacter(role, { seed: id.length });
+      // Only the body casts: the small tool in hand would be one more shadow-pass draw per helper.
+      rig.root.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.name !== 'skin') o.castShadow = false; });
       rig.root.position.set(h.x, 0, h.z);
       this.parent.add(rig.root);
       v = { rig, spring: new StackSpring(), yaw: h.facing, top: new THREE.Vector3(h.x, 1.5, h.z), appear: 0, speed: 0, line: new FishLine(this.parent) };

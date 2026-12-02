@@ -230,6 +230,7 @@ export class RescueView {
       const v = sim.data.mech.villagers.find((x) => x.id === id)!;
       const seed = sim.data.mech.villagers.indexOf(v);
       const obj = createProp('buriedVillager', { seed });
+      obj.traverse((o) => { o.castShadow = false; }); // a low snow mound: no shadow-pass draw
       obj.position.set(v.x, this.hooks.groundAt(v.x, v.z), v.z);
       obj.rotation.y = ((seed * 2.39996) % (Math.PI * 2)) - Math.PI;
       obj.visible = false;

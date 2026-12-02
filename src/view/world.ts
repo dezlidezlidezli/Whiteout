@@ -106,6 +106,8 @@ function boardedHatch(w: number, d: number): THREE.Object3D {
 }
 
 const _sx = new THREE.Matrix4();
+/** Unlockable decor drawn through one instancer per model (no per-object animation or parts). */
+const INSTANCED_DECOR = new Set(['lantern', 'signpost', 'snowman', 'bench', 'barrel', 'sled', 'crate']);
 
 /** Local vertices of a prop variant (cached), for measuring how wide a tree's canopy is at a height. */
 const vertCache = new Map<string, Float32Array>();
@@ -171,6 +173,7 @@ export class WorldView {
   private shelfMats: { mesh: THREE.Mesh; x: number; z: number }[] = [];
   private walls: WallView[] = [];
   private hatches: { id: string; obj: THREE.Object3D; hw: number; hd: number }[] = [];
+  private decorInst = new Map<string, { members: THREE.Object3D[]; inst: PropInstancer | null }>();
   /** Every drawn tree with its canopy radius at 1 m and its solid radius (drawn = solid e2e). */
   readonly treeChecks: { id: string; x: number; z: number; drawn: number; solid: number }[] = [];
   private nodeFit = new Map<string, { xz: number; y: number }>();
@@ -199,6 +202,9 @@ export class WorldView {
       const obj = createProp(d.model, { seed: hashId(d.id) });
       obj.position.set(d.x, 0, d.z);
       obj.rotation.y = d.rot ?? 0;
+      // Only a station's main body casts: its small separate parts (board slots, lids, coals) would each
+      // be another shadow-pass draw.
+      obj.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.name !== 'body') o.castShadow = false; });
       this.root.add(obj);
       const top = new THREE.Box3().setFromObject(obj).max.y;
       const ghost = d.unlockedBy ? makeGhost(d.model, d.x, d.z, d.rot ?? 0) : null;
@@ -226,12 +232,36 @@ export class WorldView {
     // ---- decor: unlockables as objects, static ones instanced in chunks
     const groups = new Map<string, DecorDef[]>();
     for (const d of data.decor) {
+      if (d.unlockedBy && INSTANCED_DECOR.has(d.model)) {
+        // Small unlockable street furniture shares one instanced draw per model (an empty proxy object
+        // carries its position/scale/visibility; the instancer copies them each frame).
+        const obj = new THREE.Group();
+        obj.position.set(d.x, 0, d.z);
+        obj.rotation.y = d.rot ?? 0;
+        obj.scale.setScalar(d.scale ?? 1);
+        obj.visible = false;
+        this.root.add(obj);
+        const ghost = makeGhost(d.model, d.x, d.z, d.rot ?? 0);
+        ghost.scale.setScalar(d.scale ?? 1);
+        this.root.add(ghost);
+        const entry = { def: d, obj, ghost, appear: 1, shown: false };
+        this.decor.set(d.id, entry);
+        let g = this.decorInst.get(d.model);
+        if (!g) this.decorInst.set(d.model, (g = { members: [], inst: null }));
+        g.members.push(obj);
+        continue;
+      }
       if (d.unlockedBy) {
         const obj = createProp(d.model, { seed: d.seed ?? hashId(d.id), level: d.level });
         obj.position.set(d.x, 0, d.z);
         obj.rotation.y = d.rot ?? 0;
         obj.scale.setScalar(d.scale ?? 1);
         obj.visible = false;
+        // Small street furniture (lamps, signposts, benches, barrels, sleds, snowmen…) does not cast a real
+        // shadow: each would be one more draw in the shadow pass, and Open Season has dozens of them.
+        const bb = new THREE.Box3().setFromObject(obj);
+        const foot = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z);
+        if (foot < 2.4 && bb.max.y < 2.2) obj.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.castShadow = false; });
         this.root.add(obj);
         const ghost = makeGhost(d.model, d.x, d.z, d.rot ?? 0);
         ghost.scale.setScalar(d.scale ?? 1); // DecorDef.scale everywhere (cabins are 0.72)
@@ -242,7 +272,8 @@ export class WorldView {
       // Deep forest far from any walkable area sits in fog: skip it (triangle budget).
       if (d.id.startsWith('tree') && distToPlay(data, d.x, d.z) > 13) continue;
       // Few variants and coarse chunks: each (model, variant, chunk) is one instanced draw.
-      const variant = d.model === 'pineSnowy' ? (d.seed ?? 0) % 2 : 0;
+      // One pine variant (rotation, scale and the canopy fit already vary every tree): half the draws.
+      const variant = 0;
       const forest = d.model === 'pineSnowy' || d.model === 'rock' || d.model === 'snowDrift';
       const cx = forest ? Math.floor(d.x / 64) : 0;
       const cz = forest ? Math.floor(d.z / 64) : 0;
@@ -274,7 +305,7 @@ export class WorldView {
 
     // ---- harvest nodes (trees) – instanced with per-tree animation
     const nodeDefs = data.stations.filter((s): s is StationDef & { type: 'node' } => s.type === 'node');
-    const variants = 3;
+    const variants = 2; // per-node rotation/scale gives the variety; each variant is another draw
     const perKey = new Map<string, number>();
     nodeDefs.forEach((d, i) => {
       const key = `${d.model}|${i % variants}`;
@@ -284,7 +315,9 @@ export class WorldView {
     });
     for (const [key, n] of perKey) {
       const [model, v] = key.split('|');
-      this.nodeInst.set(key, new PropInstancer(this.root, model, { seed: Number(v) + 11 }, n));
+      // Holes in the ice and the stream lie flat: they cast no shadow worth a shadow-pass draw.
+      const flat = /ice|hole|water/i.test(model);
+      this.nodeInst.set(key, new PropInstancer(this.root, model, { seed: Number(v) + 11 }, n, flat ? { cast: false, receive: true } : null));
     }
     // Choppable trees: canopy no wider than the solid at player height, like the fringe pines.
     for (const n of this.nodes) {
@@ -338,6 +371,8 @@ export class WorldView {
       this.root.add(h);
       this.hatches.push({ id: d.id, obj: h, hw, hd });
     }
+
+    for (const [model, g] of this.decorInst) g.inst = new PropInstancer(this.root, model, { seed: 1 }, g.members.length, { cast: false, receive: true });
 
     // Conveyors are drawn by ConveyorView (one continuous curved belt per link).
     // Spare shelves: a teal "put things here" mat, distinct from the warm pads.
@@ -481,6 +516,16 @@ export class WorldView {
         v.appear = Math.min(1, v.appear + dt / 0.7);
         v.obj.scale.setScalar(backOut(v.appear) * (v.def.scale ?? 1));
       }
+    }
+    for (const g of this.decorInst.values()) {
+      if (!g.inst) continue;
+      g.members.forEach((o, i) => {
+        if (o.visible) {
+          o.updateMatrix();
+          g.inst!.set(i, o.matrix);
+        } else g.inst!.set(i, _m.makeScale(0, 0, 0));
+      });
+      g.inst.commit(false);
     }
     // Harvest nodes (trees fall and leave a stump; other nodes sink and regrow).
     this.nodeCount.clear();

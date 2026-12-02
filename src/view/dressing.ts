@@ -86,10 +86,46 @@ function mergeStatic(roots: THREE.Object3D[], see: boolean, castWalls: boolean):
     merged.computeBoundingSphere();
     const solid = !b.mat.transparent && b.mat.blending === THREE.NormalBlending;
     const mesh = new THREE.Mesh(merged, see && solid ? seeThrough(b.mat) : b.mat);
-    mesh.castShadow = b.cast;
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
     out.push(mesh);
+    if (b.cast) {
+      // A whole yard merged into one mesh always overlaps the shadow camera, so its every triangle went
+      // through the shadow pass. Casting is done instead by 36 m tiles of the same triangles that only the
+      // shadow camera sees (layer SHADOW_LAYER): the shadow pass culls the tiles it cannot see.
+      mesh.castShadow = false;
+      for (const t of shadowTiles(merged, b.mat)) out.push(t);
+    }
+  }
+  return out;
+}
+
+/** Layer used only by the sun's shadow camera (shadow-only proxy meshes). */
+export const SHADOW_LAYER = 1;
+
+function shadowTiles(g: THREE.BufferGeometry, mat: THREE.Material): THREE.Mesh[] {
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  const T = 36;
+  const tiles = new Map<string, number[]>();
+  for (let i = 0; i < pos.count; i += 3) {
+    const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
+    const cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+    const k = `${Math.floor(cx / T)},${Math.floor(cz / T)}`;
+    let l = tiles.get(k);
+    if (!l) tiles.set(k, (l = []));
+    for (let j = 0; j < 3; j++) l.push(pos.getX(i + j), pos.getY(i + j), pos.getZ(i + j));
+  }
+  const out: THREE.Mesh[] = [];
+  for (const arr of tiles.values()) {
+    const tg = new THREE.BufferGeometry();
+    tg.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+    tg.computeBoundingSphere();
+    const m = new THREE.Mesh(tg, mat);
+    m.castShadow = true;
+    m.receiveShadow = false;
+    m.matrixAutoUpdate = false;
+    m.layers.set(SHADOW_LAYER);
+    out.push(m);
   }
   return out;
 }
@@ -192,9 +228,10 @@ function edgeChunks(kind: string, points: XZ[], solid: boolean, seed: number): {
     const sc = solid && kind === 'trees' ? 0.62 + rand() * 0.16 : 0.85 + rand() * 0.35;
     place(kit.props[Math.floor(rand() * kit.props.length)], x, z, (kit.along ? q.yaw + Math.PI / 2 : rand() * Math.PI * 2) + (rand() - 0.5) * 0.3, sc);
     cur.onLine.push({ x, z });
-    if (solid && kind === 'trees' && k < n) {
+    if (solid && kind === 'trees' && k < n && k % 2 === 0) {
       // The forest continues outside the barrier: a staggered back row (never reachable).
       const b = at(((k + 0.5) / n) * total);
+      // (every other step: the canopies of the front row already close the gaps)
       const o = 1.3 + rand() * 0.5;
       place(rand() < 0.8 ? 'pineSnowy' : 'bush', b.x + b.nx * o, b.z + b.nz * o, rand() * 6.28, 0.95 + rand() * 0.4);
     }
@@ -648,6 +685,7 @@ export class DressingView {
       imx.instanceMatrix.needsUpdate = true;
       imx.computeBoundingSphere();
       parent.add(imx);
+      imx.userData.kind = s.kind;
       this.scatter.push(imx);
     }
   }
@@ -673,6 +711,11 @@ export class DressingView {
     this.mask.build(shapes);
     this.ground.uMask.value = this.mask.tex;
     this.ground.uMaskRect.value.copy(this.mask.rect);
+  }
+
+  /** Smooth quality keeps only the larger ground scatter (tufts, snow clumps): three fewer draws. */
+  setQuality(q: number): void {
+    for (const im of this.scatter) im.visible = q >= 1 || im.userData.kind === 'tuft' || im.userData.kind === 'snowClump';
   }
 
   /** Debug/e2e: yards whose walls are not currently shown (must be none: every wall is solid). */
