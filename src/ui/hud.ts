@@ -199,10 +199,10 @@ export class Hud {
       const info = housingInfo(sim);
       const n = info.next;
       let text = '';
-      if (n?.kind === 'cabin' && n.visible) text = 'Camp is full — build a cabin';
-      else if (n?.kind === 'hearth' && n.visible) text = `Camp is full — raise the Hearth for ${n.tents} more tents`;
+      if (n?.kind === 'cabin' && n.visible) text = 'Camp full — build a cabin';
+      else if (n?.kind === 'hearth' && n.visible) text = `Camp full — raise the Hearth for ${n.tents} more tents`;
       // Nothing to build yet: the next Hearth raise (unlocked by serving) is what makes room.
-      else if (n?.kind === 'cabin' || n?.kind === 'hearth') text = 'Camp is full — serve to raise the Hearth';
+      else if (n?.kind === 'cabin' || n?.kind === 'hearth') text = 'Camp full — serve to raise the Hearth';
       if (!text) continue;
       this.hintedCap = e.capacity;
       this.toast(text, 'note');
