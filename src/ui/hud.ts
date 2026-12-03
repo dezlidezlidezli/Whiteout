@@ -320,7 +320,7 @@ export class Hud {
     this.pickCool -= dt;
     if (nudgeCount() >= PICK_NUDGES || this.pickCool > 0) return;
     this.pickT = pickBlocked(sim) ? this.pickT + dt : 0;
-    if (this.pickT < 0.6) return;
+    if (this.pickT < 0.35) return; // a pass by a station at full speed stays in reach ~0.6 s
     this.pickT = 0;
     this.pickCool = 45;
     bumpNudgeCount();

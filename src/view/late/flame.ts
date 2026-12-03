@@ -62,7 +62,9 @@ const FLAME_LINES: Record<GuideReason, string> = {
 
 /** What the flame line says right now ('' when the guide gives no flame reason). */
 export function flameLine(sim: Sim): string {
-  const r = sim.guide()?.reason;
+  const g = sim.guide();
+  const r = g?.reason;
+  if (r === 'flameSetDown' && g && g.id !== 'flame:hearth') return 'Carrying the flame — stand still by the lit brazier to set it down';
   return (r && FLAME_LINES[r]) || '';
 }
 const _q = new THREE.Quaternion();
