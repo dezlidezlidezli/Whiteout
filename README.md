@@ -79,7 +79,7 @@ Offline support (the service worker) only runs in the production build, never in
 
 Browser tests use the globally installed Playwright and a running dev server, for example
 `npm run dev -- --port 5173 --strictPort` and then `node tests/e2e/smoke.cjs`. The other scripts are
-`tests/e2e/phases.cjs`, `tests/e2e/mechanics.cjs` and `tests/e2e/late/{late,crank,flame,smallphone}.cjs`.
+`tests/e2e/phases.cjs`, `tests/e2e/mechanics.cjs`, `tests/e2e/labels.cjs`, `tests/e2e/ios.cjs` and `tests/e2e/late/{late,crank,flame,smallphone}.cjs`.
 Set `FK_URL` for another address and `FK_SHOTS` for a screenshot folder.
 
 Useful URL parameters: `?debug=1` (diagnostics overlay; five quick taps on the population pill also

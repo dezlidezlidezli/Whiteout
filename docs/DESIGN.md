@@ -382,7 +382,8 @@ Rules:
 Browser tests (Playwright, preinstalled globally; run against a dev server): `tests/e2e/smoke.cjs`
 (iPhone viewport, touch joystick, autoplay, save on update, pause, resize, context loss, frame budget,
 zero console errors), `tests/e2e/phases.cjs` (crowd drawing in every game phase, gate arches),
-`tests/e2e/mechanics.cjs`, `tests/e2e/late/late.cjs`, `crank.cjs`, `flame.cjs`, `smallphone.cjs` (credits button, orders tracker
+`tests/e2e/mechanics.cjs`, `tests/e2e/labels.cjs` (pad labels never overlap the HUD or each other),
+`tests/e2e/late/late.cjs`, `crank.cjs`, `flame.cjs`, `smallphone.cjs` (credits button, orders tracker
 and finished-save import on 375×667 to 430×932 screens), `tests/e2e/ios.cjs` (frame pacing at 30/60/120 Hz
 with dropped frames, a cancelled or stale touch, keyboard scroll reset, a full storage area, a WebGL
 context that never returns, a stalled audio clock; its audio check needs the dev server), and

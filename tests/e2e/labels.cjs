@@ -149,7 +149,7 @@ const hit = (a, b, m = 1) => a.x0 + m < b.x1 && a.x1 - m > b.x0 && a.y0 + m < b.
         }
         const ids = samples.map((q) => q.labels.map((l) => l.id).sort().join(','));
         if (process.env.FK_DEBUG) console.log(name, JSON.stringify(m.labels.map((l) => [l.id, Math.round(l.x0), Math.round(l.x1), Math.round(l.y0), Math.round(l.y1), l.op])));
-        if (clashes.size || pairs.size) await page.screenshot({ path: path.join(OUT, `labels-${w}x${h}-${name}.png`) });
+        await page.screenshot({ path: path.join(OUT, `labels-${w}x${h}-${name}.png`) });
         assert(clashes.size === 0, `${w}x${h} at ${name}: ${m.labels.length} pad labels, none under the HUD (${m.hud.length} HUD boxes)${clashes.size ? ' — ' + [...clashes].join(', ') : ''}`);
         assert(pairs.size === 0, `${w}x${h} at ${name}: no two pad labels overlap${pairs.size ? ' — ' + [...pairs].join(', ') : ''}`);
         assert(ids.every((x) => x === ids[0]), `${w}x${h} at ${name}: labels hold steady over 4 frames (${ids.join(' | ')})`);
@@ -157,7 +157,6 @@ const hit = (a, b, m = 1) => a.x0 + m < b.x1 && a.x1 - m > b.x0 && a.y0 + m < b.
         checked += m.labels.length;
       }
       assert(checked > 0, `${w}x${h}: labels were on screen to check (${checked})`);
-      await page.screenshot({ path: path.join(OUT, `labels-${w}x${h}.png`) });
       assert(errors.length === 0, `${w}x${h}: no page errors (` + errors.slice(0, 3).join(' | ') + ')');
       await page.close();
     }
