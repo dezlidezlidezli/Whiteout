@@ -120,7 +120,7 @@ const ORE_VEINS: StationDef[] = grid(
 );
 
 const PEAK_STATIONS: StationDef[] = [
-  { id: 'shelfPeak', type: 'shelf', area: 'beaconPeak', name: 'Bin', model: 'barrel', x: -7.0, z: -38.0, rot: Math.PI / 2,
+  { id: 'shelfPeak', type: 'shelf', area: 'beaconPeak', name: 'Bin', model: 'barrel', x: -6.5, z: -38.0, rot: Math.PI / 2,
     solid: { r: 0.45 }, reach: 1.7 },
 ];
 
@@ -311,7 +311,7 @@ export const LATE_PADS: PadDef[] = [
     effects: [{ type: 'hire', helper: 'smoker' }], icon: { character: 'cook' } },
   { id: 'pad_lakeBeltB', area: 'frozenLake', x: 19.4, z: 5.6, label: 'Smoked fish conveyor', cost: 2650, requires: ['pad_lakeCounterB'],
     effects: [{ type: 'unlock', id: 'lakeBeltB' }], icon: { prop: 'conveyor' } },
-  { id: 'pad_cabin4', area: 'frozenLake', x: 33.0, z: 5.4, label: 'Lakeside lodge', cost: 2450, materials: { plank: 24 },
+  { id: 'pad_cabin4', area: 'frozenLake', x: 33.2, z: 5.2, label: 'Lakeside lodge', cost: 2450, materials: { plank: 24 },
     requires: ['pad_pack4'], effects: [{ type: 'unlock', id: 'cabin4' }, { type: 'mod', key: 'spawnRate', add: 0.25 }],
     icon: { prop: 'cabin' } },
   { id: 'pad_hearth4', area: 'camp', ...HEARTH_SPOT, label: 'Raise the Hearth', cost: 4200, materials: { plank: 34, smokedFish: 26 },
@@ -350,7 +350,7 @@ export const LATE_PADS: PadDef[] = [
     effects: [{ type: 'unlock', id: 'feastBelt' }], icon: { prop: 'conveyor' } },
   { id: 'pad_pack6', area: 'ironridge', x: 2.0, z: -26.6, label: 'Iron-frame pack', cost: 3300, materials: { ingot: 14 },
     requires: ['pad_pack5', 'pad_greatKitchen'], effects: [{ type: 'capacity', add: 5 }], icon: { item: 'feast' } },
-  { id: 'pad_cabin5', area: 'ironridge', x: -8.4, z: -28.0, label: "Miners' lodge", cost: 2500, materials: { plank: 24 },
+  { id: 'pad_cabin5', area: 'ironridge', x: -8.4, z: -28.4, label: "Miners' lodge", cost: 2500, materials: { plank: 24 },
     requires: ['pad_feastCounterA'], effects: [{ type: 'unlock', id: 'cabin5' }, { type: 'mod', key: 'spawnRate', add: 0.25 }],
     icon: { prop: 'cabin' } },
   { id: 'pad_hearth5', area: 'camp', ...HEARTH_SPOT, label: 'Raise the Hearth', cost: 4800, materials: { plank: 22, ingot: 14, feast: 4 },
@@ -413,15 +413,15 @@ function openSeasonPads(): PadDef[] {
 
 export const LATE_DECOR: DecorDef[] = [
   // Lake
-  { id: 'cabin4', area: 'frozenLake', model: 'cabin', x: 33.0, z: 5.4, rot: 0, scale: 0.72, unlockedBy: 'pad_cabin4', solid: { hw: 0.94, hd: 0.8 } },
+  { id: 'cabin4', area: 'frozenLake', model: 'cabin', x: 33.2, z: 5.2, rot: 0, scale: 0.72, unlockedBy: 'pad_cabin4', solid: { hw: 0.94, hd: 0.8 } },
   { id: 'lakeLantern1', area: 'frozenLake', model: 'lantern', x: 10.6, z: 7.4 },
   { id: 'lakeLantern2', area: 'frozenLake', model: 'lantern', x: 15.2, z: 7.4 },
   { id: 'lakeSled', area: 'frozenLake', model: 'sled', x: 34.0, z: 2.0, rot: 1.2, solid: { r: 0.6 } },
   // Ironridge
-  { id: 'cabin5', area: 'ironridge', model: 'cabin', x: -8.4, z: -28.0, rot: 1.2, scale: 0.72, unlockedBy: 'pad_cabin5', solid: { hw: 0.94, hd: 0.8 } },
+  { id: 'cabin5', area: 'ironridge', model: 'cabin', x: -8.4, z: -28.4, rot: 1.2, scale: 0.72, unlockedBy: 'pad_cabin5', solid: { hw: 0.94, hd: 0.8 } },
   { id: 'ridgeLantern1', area: 'ironridge', model: 'lantern', x: -1.0, z: -26.0 },
   { id: 'ridgeLantern2', area: 'ironridge', model: 'lantern', x: 6.4, z: -24.6 },
-  { id: 'ridgeCrate', area: 'ironridge', model: 'crate', x: -10.2, z: -26.0, solid: { r: 0.4 } },
+  { id: 'ridgeCrate', area: 'ironridge', model: 'crate', x: -11.6, z: -25.4, solid: { r: 0.4 } },
   { id: 'sign_peak', area: 'ironridge', model: 'signpost', x: -5.0, z: -29.6, rot: 0.3 },
   // Beacon Peak
   { id: 'greatBeacon', area: 'beaconPeak', model: 'beacon', x: 0, z: -57.0, solid: { r: 2.2 } },
@@ -430,8 +430,8 @@ export const LATE_DECOR: DecorDef[] = [
     const a = (deg * Math.PI) / 180;
     return { id: `decoLantern${i + 1}`, area: 'camp', model: 'lantern', x: Math.cos(a) * 3.4, z: Math.sin(a) * 3.4, unlockedBy: 'deco_lanterns' };
   }),
-  { id: 'decoBench1', area: 'camp', model: 'bench', x: -2.6, z: -2.3, rot: 0.85, unlockedBy: 'deco_benches' },
-  { id: 'decoBench2', area: 'camp', model: 'bench', x: 2.6, z: -2.3, rot: -0.85, unlockedBy: 'deco_benches' },
+  { id: 'decoBench1', area: 'camp', model: 'bench', x: -2.0, z: -3.8, rot: 0.48, unlockedBy: 'deco_benches' },
+  { id: 'decoBench2', area: 'camp', model: 'bench', x: 2.0, z: -3.8, rot: -0.48, unlockedBy: 'deco_benches' },
   { id: 'decoSnowman1', area: 'camp', model: 'snowman', x: -2.4, z: -6.0, unlockedBy: 'deco_snowmen' },
   { id: 'decoSnowman2', area: 'camp', model: 'snowman', x: 2.4, z: -6.0, scale: 0.8, unlockedBy: 'deco_snowmen' },
   { id: 'decoSnowman3', area: 'camp', model: 'snowman', x: -4.6, z: 7.2, scale: 0.6, unlockedBy: 'deco_snowmen' },

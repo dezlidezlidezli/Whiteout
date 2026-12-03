@@ -31,6 +31,12 @@ function unlockTo(sim: Sim, lastPad: string): void {
     if (p.id === lastPad) break;
   }
 }
+/** Make the Trail of Light the current quest (the flame is offered from there on). */
+function toTrailQuest(sim: Sim): void {
+  sim.state.quest.index = GAME_DATA.quests.findIndex((q) => q.id === 'q_trail');
+  sim.state.quest.id = 'q_trail';
+  sim.state.quest.base = sim.state.stats.trailLit ?? 0;
+}
 function walk(sim: Sim, dx: number, dz: number, s: number): void {
   sim.setMove(dx, dz);
   sim.advance(s);
@@ -260,12 +266,19 @@ describe('carry the flame', () => {
   it('needs empty hands; gutters in the cold; lights the trail in order; lights the Beacon for the finale', () => {
     const sim = fresh();
     unlockTo(sim, 'pad_hearth5');
+    toTrailQuest(sim);
     const h = GAME_DATA.camp.hearth;
     sim.state.player.stack = ['fish'];
-    tp(sim, h.x + 1.8, h.z);
+    tp(sim, h.x + sim.hearthRadius() + 0.6, h.z);
     stand(sim, 1.5);
     expect(sim.state.flame.held).toBe(false);
+    // Emptied in the circle: not yet (it was entered with a full pack); step out and back in empty-handed.
     sim.state.player.stack = [];
+    stand(sim, 1.0);
+    expect(sim.state.flame.held).toBe(false);
+    tp(sim, h.x + sim.hearthRadius() + 3, h.z);
+    sim.step();
+    tp(sim, h.x + sim.hearthRadius() + 0.6, h.z);
     stand(sim, 1.0);
     expect(sim.state.flame.held).toBe(true);
     // Holding it: nothing can be picked up.
@@ -304,6 +317,7 @@ describe('carry the flame', () => {
   it('tension: a trail leg uses about half the flame, the windy short-cut arrives with a sliver, no flicker', () => {
     const sim = fresh();
     unlockTo(sim, 'pad_hearth5');
+    toTrailQuest(sim);
     const trail = M.braziers.filter((b) => b.kind === 'trail').sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     // Walk each leg straight from one lit brazier to the next (the shortest honest route around the rocks
     // is longer still, so this is the least the flame burns).

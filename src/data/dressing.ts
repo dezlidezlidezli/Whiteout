@@ -163,7 +163,7 @@ export const DRESSING: AreaDressing[] = [
     area: 'beaconPeak',
     floors: [{ type: 'stone', ...box(-8, 8, -60, -25) }],
     walls: [],
-    edges: [{ kind: 'rocks', solid: true, points: [[-8.65, -25.9], [-8.65, -60.3], [8.65, -60.3], [8.65, -25.9]] }],
+    edges: [{ kind: 'rocks', solid: true, points: [[-8.65, -25.9], [-8.65, -59.85], [8.65, -59.85], [8.65, -25.9]] }],
     paths: [],
     streams: [],
     clutterZones: [],

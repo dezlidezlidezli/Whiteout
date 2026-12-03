@@ -7,6 +7,7 @@ import { ENDLESS, FINALE, LATE_DECOR, LATE_HELPERS, LATE_LANES, LATE_LINKS, LATE
 import { applyPropSolids, PROP_SOLID } from './declutter';
 import { buildValley, growFringe } from './fringe';
 import { fitAll } from './solids';
+import { openGaps } from './clearance';
 import { wallSolids } from './dressing';
 import { growForest, LAYOUT_REV, packTents, placeAreas } from './layout';
 export { tentLevel, wallGoneBy } from './layout';
@@ -79,7 +80,8 @@ const FULL_DATA: GameData = (() => {
   // Small props: one collision rule per model (solid with a small radius, or clearly walk-through).
   // Buildings and big props: collision fitted to what is drawn at walking height (footprint.ts).
   const fitted = fitAll(applyPropSolids([...placed.decor, ...fringe.decor, ...growForest(placed, lanes, valley.loops)]), placed.stations);
-  return { ...placed, decor: fitted.decor, stations: fitted.stations };
+  // Gaps between solids: walkable with margin or visibly closed, never in between (clearance.ts).
+  return openGaps({ ...placed, decor: fitted.decor, stations: fitted.stations });
 })();
 
 /**

@@ -58,7 +58,7 @@ export const STATIONS: StationDef[] = [
     id: 'crateA', type: 'pile', area: 'kettleYard', name: 'Fish crate', model: 'fishCrate', x: -3.4, z: 13.2,
     solid: { r: 0.75 }, reach: 1.75, item: 'fish', cap: 14, start: 6, refill: 0, accepts: true,
   },
-  { id: 'shelfYard', type: 'shelf', area: 'kettleYard', name: 'Bin', model: 'barrel', x: 5.0, z: 14.3, rot: 0,
+  { id: 'shelfYard', type: 'shelf', area: 'kettleYard', name: 'Bin', model: 'barrel', x: 5.0, z: 13.75, rot: 0,
     solid: { r: 0.45 }, reach: 1.7 },
   {
     id: 'kettleA', type: 'processor', area: 'kettleYard', name: 'Kettle', model: 'kettle', x: -2.2, z: 10.0,
@@ -133,7 +133,7 @@ function pines(): StationDef[] {
   // A compact grove (3 × 6) right next to the woodpile and sawmill, ~2.6 m apart with ~2 m lanes.
   for (let k = 0; k < 6; k++) {
     const gz = -7.6 + k * 2.6;
-    for (const gx of [-19.6, -17.0, -14.4]) {
+    for (const gx of [-19.6, -17.0, -14.5]) {
       const x = gx + (r() - 0.5) * 0.5;
       const z = gz + (r() - 0.5) * 0.5;
       out.push({
@@ -259,12 +259,13 @@ export const DECOR: DecorDef[] = [
   { id: 'sign_yard', area: 'camp', model: 'signpost', x: 5.6, z: 10.4, rot: 0.3 },
   { id: 'lantern2', area: 'kettleYard', model: 'lantern', x: 6.2, z: 8.4 },
   { id: 'lantern3', area: 'kettleYard', model: 'lantern', x: -6.2, z: 15.9 },
-  { id: 'bench1', area: 'camp', model: 'bench', x: -2.6, z: 2.3, rot: 2.3 },
-  { id: 'bench2', area: 'camp', model: 'bench', x: 2.6, z: 2.3, rot: -2.3 },
+  { id: 'bench1', area: 'camp', model: 'bench', x: -2.0, z: 3.8, rot: 2.66 },
+  { id: 'bench2', area: 'camp', model: 'bench', x: 2.0, z: 3.8, rot: -2.66 },
   { id: 'snowman1', area: 'camp', model: 'snowman', x: -12.8, z: 10.0, solid: { r: 0.45 } },
-  { id: 'sled1', area: 'pinewood', model: 'sled', x: -12.6, z: -9.2, rot: 0.6, solid: { r: 0.6 } },
   { id: 'sign_lake', area: 'frozenLake', model: 'signpost', x: 9.4, z: 4.0, rot: -0.4 },
   { id: 'sign_ridge', area: 'ironridge', model: 'signpost', x: -4.0, z: -9.6, rot: 0.2 },
 ];
 
-export const PLAYER_START: Vec2 = { x: -1.6, z: 13.6 };
+// Open ground between the first kettle and the fish crate, in clear view: not under a counter roof (which the
+// camera dithers see-through when the player stands behind it). The layout audit checks it stays clear.
+export const PLAYER_START: Vec2 = { x: -0.4, z: 11.7 };

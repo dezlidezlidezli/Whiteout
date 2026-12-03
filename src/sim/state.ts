@@ -1,7 +1,7 @@
 import type { AreaId, GameData, ItemCounts, ItemKind, ModKey } from '../data/types';
 import { anchorQuest } from '../data/mechflags';
 import { createCrank, type CrankState } from './crankstate';
-import { createFlame, type FlameState } from './flame';
+import { createFlame, flameIntroduced, type FlameState } from './flame';
 import { createPlough, type PloughState } from './plough';
 import { createRescue, type RescueState } from './rescue';
 import { createSkate, type SkateState } from './skate';
@@ -430,6 +430,13 @@ export function normalizeState(s: SimState, data: GameData): void {
       s.quest.base = s.stats.beaconLit ?? 0;
       s.quest.id = data.quests[li].id;
     }
+  }
+  // A flame taken up by accident before the player was introduced to it (older builds offered it from minute
+  // one): put it back.
+  if (s.flame.held && !flameIntroduced(s, data)) {
+    s.flame.held = false;
+    s.flame.level = 0;
+    s.flame.stillT = 0;
   }
   // Switched-off mechanics let go of anything in hand (saves move freely between configurations).
   if (!data.mechanics.flame) {

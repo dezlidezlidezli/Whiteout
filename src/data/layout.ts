@@ -4,11 +4,14 @@
 // the final shapes.
 
 import type { AreaDressing, XZ } from './dressing';
-import { FOOTPRINT, FROST_WALL_HALF, segDist } from './declutter';
+import { applyPropSolids, FOOTPRINT, FROST_WALL_HALF, segDist } from './declutter';
+import { badGap, everySolid, type GapSolid } from './clearance';
+import { TENT_SOLID_R } from './footprint';
+import { fitSolid } from './solids';
 import type { AreaId, CounterDef, DecorDef, GameData, Rect, StationDef, Vec2 } from './types';
 
 /** Current world-layout revision (see GameData.layoutRev). Bump it whenever placement changes, so saves reseat the player. */
-export const LAYOUT_REV = 9;
+export const LAYOUT_REV = 10;
 
 /** World offset of each area's authored coordinates. */
 export const AREA_OFFSET: Record<AreaId, Vec2> = {
@@ -129,6 +132,14 @@ export function packTents(d: GameData, count: number): { x: number; z: number; r
   for (const o of d.decor) if (o.area === 'camp' && !o.id.startsWith('tree')) block.push({ x: o.x, z: o.z, r: fp(o.model) * (o.scale ?? 1) });
   for (const p of d.pads) if (p.area === 'camp') block.push({ x: p.x, z: p.z, r: FOOTPRINT.pad });
   for (const a of d.dressing) if (a.area === 'camp') for (const l of a.landmarks) block.push({ x: l.x, z: l.z, r: fp(l.prop) });
+  // Solids as they will stand once fitted (solids.ts): every station and built prop, the walls, the Hearth.
+  const campSolids = everySolid({
+    ...d,
+    stations: d.stations.map((st) => ('model' in st ? fitSolid(st as typeof st & { model: string }) : st)),
+    decor: d.decor.filter((o) => !o.id.startsWith('tree')).map((o) => fitSolid(applyPropSolids([o])[0])),
+    camp: { ...d.camp, tentSpots: [] },
+    endless: { ...d.endless, caravan: { x: 1e6, z: 1e6, rot: 0 } },
+  }).filter((s) => s.model !== 'edge');
   const cand: Vec2[] = [];
   for (let x = camp.x0 + 1; x <= camp.x1 - 1; x += 0.5) for (let z = camp.z0 + 1; z <= camp.z1 - 1; z += 0.5) cand.push({ x, z });
   const hd = (c: Vec2) => Math.hypot(c.x - d.camp.hearth.x, c.z - d.camp.hearth.z);
@@ -143,7 +154,10 @@ export function packTents(d: GameData, count: number): { x: number; z: number; r
       const margin = wallGoneBy(d, w.area, level) ? 0.3 : 2.0;
       for (let k = 0; k + 1 < w.points.length; k++) if (segDist(c.x, c.z, w.points[k], w.points[k + 1]) < tent + FROST_WALL_HALF + margin) return false;
     }
-    return !block.some((b) => Math.hypot(b.x - c.x, b.z - c.z) < b.r + tent + 0.35);
+    if (block.some((b) => Math.hypot(b.x - c.x, b.z - c.z) < b.r + tent + 0.35)) return false;
+    // Gaps to solids (built things, walls, the Hearth at every size): walkable or visibly closed (clearance.ts).
+    const me: GapSolid = { owner: 'tent', model: 'tent', shape: 'circle', x: c.x, z: c.z, r: TENT_SOLID_R, hw: 0, hd: 0 };
+    return !campSolids.some((s) => Math.abs(s.x - c.x) < 12 && Math.abs(s.z - c.z) < 12 && badGap(me, s, campSolids) !== null);
   };
   const free = cand.filter((c) => allowed(c, 0));
   // Greedy packing, nearest the fire first; a few deterministic tie-break variations are tried and the
