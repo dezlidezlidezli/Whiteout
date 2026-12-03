@@ -258,3 +258,26 @@
 .fk-ui.fk-os .fk-toast { max-width: 100%; box-sizing: border-box; }
 
 .fk-sheet .fk-jcredits { display: block; margin: 18px auto 4px; }
+
+/* While the flame is held: one line over the player saying what it is for (flame.ts). */
+.fk-flame-say {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 4px 10px 5px;
+  border-radius: 12px;
+  background: rgba(20, 28, 50, 0.78);
+  color: #fff6e6;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  width: max-content;
+  max-width: min(84vw, 290px);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+  will-change: transform;
+}
+.fk-flame-say.fk-on { opacity: 1; }
+.fk-ui.fk-cinema .fk-flame-say { opacity: 0; }

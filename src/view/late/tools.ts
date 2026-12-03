@@ -55,7 +55,14 @@ function buildTool(kind: HandTool, tier: number): THREE.Group {
   return g;
 }
 
-const TOOL_LABEL: Record<ToolKind, string> = { axe: 'Steel axe!', pick: 'Steel pick!', auger: 'Ice auger!', kettle: 'Steel kettles!' };
+/** Last-resort celebration text when neither the event nor the bought pad names the upgrade. */
+const FALLBACK_LABEL = 'Upgrade!';
+
+/** A reward moment as the sim sends it: `toolUpgrade` (a real tool level) or `grant` (plough, lantern,
+ *  skates…). `label` is the bought pad's name; older sims sent grants as level-0 toolUpgrades without it. */
+type RewardEvent =
+  | { type: 'toolUpgrade'; tool: ToolKind; level: number; label?: string }
+  | { type: 'grant'; id: string; label?: string };
 
 type CharTool = 'axe' | 'pick' | 'rod';
 
@@ -92,27 +99,66 @@ export class Tools implements LatePart {
     return Math.max(1, Math.min(3, 1 + (this.ctx.sim.state.tools[upgrade] ?? 0))) as 1 | 2 | 3;
   }
 
-  handle(e: SimEvent): void {
-    if (e.type !== 'toolUpgrade') return;
+  /** The pad completed in this event batch (the sim emits padComplete just before its effects). */
+  private lastPad: { id: string; t: number } | null = null;
+  private topPad = new Map<ToolKind, string | null>();
+
+  /** The top (steel) look for a tool: only once the last pad in the data that raises it is bought. */
+  private steel(kind: ToolKind): boolean {
+    const sim = this.ctx.sim;
+    let top = this.topPad.get(kind);
+    if (top === undefined) {
+      top = null;
+      for (const d of sim.data.pads) if (d.effects.some((x) => x.type === 'tool' && x.tool === kind)) top = d.id;
+      this.topPad.set(kind, top);
+    }
+    return !!top && !!sim.state.pads[top]?.done;
+  }
+
+  /** What to call a reward: the event's own label, else the pad just bought, else a plain "Upgrade!". */
+  private label(e: { label?: string }): string {
+    if (e.label) return `${e.label}!`;
+    const sim = this.ctx.sim;
+    const pad = this.lastPad && sim.state.tick - this.lastPad.t <= 1 ? sim.data.pads.find((d) => d.id === this.lastPad!.id) : undefined;
+    return pad ? `${pad.label}!` : FALLBACK_LABEL;
+  }
+
+  handle(ev: SimEvent): void {
     const v = this.ctx.view;
     const s = this.ctx.sim.state;
+    if (ev.type === 'padComplete') {
+      this.lastPad = { id: ev.pad, t: s.tick };
+      return;
+    }
+    const e = ev as unknown as RewardEvent;
+    if (e.type !== 'toolUpgrade' && e.type !== 'grant') return;
     const p = s.player;
-    hooksOf(v).float(TOOL_LABEL[e.tool] ?? 'Upgrade!', new THREE.Vector3(p.x, 3.1, p.z), 'big');
+    hooksOf(v).float(this.label(e), new THREE.Vector3(p.x, 3.1, p.z), 'big');
     v['actors'].cheerT = 1.6;
+    // A grant (or an older sim's stand-in level-0 "toolUpgrade" for one) changes no tool.
+    if (e.type === 'grant' || e.level <= 0) {
+      fxOf(v).glint(p.x, 2.4, p.z, 14, 2);
+      sfxAt(v, 'craft', undefined, { pitch: 1.25 });
+      return;
+    }
     if (e.tool === 'kettle') {
-      this.steelKettles(true);
-      for (const d of this.ctx.sim.data.stations) {
-        if (d.type !== 'processor' || d.model !== 'kettle' || !this.ctx.sim.isActive(d.id)) continue;
-        fxOf(v).ring(d.x, d.z, 1.6, 0xcfe4ff, 0.7);
+      // Copper pots (the first kettle level) keep the kettles as they are; the steel look comes with the
+      // last kettle upgrade.
+      if (this.steel('kettle')) {
+        this.steelKettles(true);
+        for (const d of this.ctx.sim.data.stations) {
+          if (d.type !== 'processor' || d.model !== 'kettle' || !this.ctx.sim.isActive(d.id)) continue;
+          fxOf(v).ring(d.x, d.z, 1.6, 0xcfe4ff, 0.7);
+        }
       }
       sfxAt(v, 'craft', undefined, { pitch: 1.4 });
       return;
     }
     // The player's own tool steps up a tier right away.
     this.toolKey = '';
-    // Held aloft over the head, spinning, with a sparkle.
+    // Held aloft over the head, spinning, with a sparkle: steel only at the steel level.
     if (this.aloft) this.aloft.obj.removeFromParent();
-    const obj = buildTool(e.tool as HandTool, e.level);
+    const obj = buildTool(e.tool as HandTool, this.steel(e.tool) ? 1 : 0);
     obj.rotation.x = Math.PI; // head up
     v.scene.add(obj);
     this.aloft = { obj, t: 0 };
@@ -123,7 +169,7 @@ export class Tools implements LatePart {
   /** Steel kettles: swap every kettle prop for the steel model (level 2) once the upgrade is owned. */
   private steelKettles(pop: boolean): void {
     const sim = this.ctx.sim;
-    if ((sim.state.tools.kettle ?? 0) < 1) return;
+    if (!this.steel('kettle')) return;
     const world = worldOf(this.ctx.view);
     for (const d of sim.data.stations) {
       if (d.type !== 'processor' || d.model !== 'kettle') continue;

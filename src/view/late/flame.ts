@@ -12,7 +12,7 @@
 
 import * as THREE from 'three';
 import { audio } from '../../audio';
-import type { SimEvent } from '../../sim';
+import type { Sim, SimEvent } from '../../sim';
 import { PropInstancer, trs } from '../instancer';
 import { animateCharacter, createProp, type CharacterRig } from '../models';
 import { backOut, clamp01, fxOf, glowSprite, hooksOf, rigOf, sfxAt, worldOf, type LateCtx, type LatePart } from './ctx';
@@ -47,6 +47,36 @@ interface LightView {
 }
 
 const _v = new THREE.Vector3();
+
+/** Why the player holds the flame and what to do next (shown over them while carrying it). */
+export type FlameReason = 'setDown' | 'warm' | 'brazier' | 'beacon' | 'lamp';
+
+/**
+ * Derived from the guide target the sim already computes. When the sim exposes its own machine-readable
+ * reason, replace the body of this function with a read of that field (the rest keys off the reason).
+ */
+export function flameReason(sim: Sim): FlameReason {
+  const m = sim.data.mech;
+  const g = sim.guide();
+  const id = g?.id ?? '';
+  if (id.startsWith('flame:')) return id === 'flame:hearth' ? 'setDown' : 'warm';
+  if (id === 'beacon') return 'beacon';
+  if (m.festivalLamps.some((l) => l.id === id)) return 'lamp';
+  if (m.braziers.some((b) => b.id === id && !sim.state.flame.lit[b.id])) return 'brazier';
+  return 'setDown';
+}
+
+const FLAME_LINES: Record<FlameReason, string> = {
+  setDown: 'Carrying the flame — stand still by the Hearth to set it down',
+  warm: 'Flame running low — warm it at the lit brazier',
+  brazier: 'Carrying the flame — carry it to the unlit brazier',
+  beacon: "Carrying the flame — carry it up to the Beacon's crown",
+  lamp: 'Carrying the flame — carry it to the festival lamp',
+};
+
+function flameLine(sim: Sim): string {
+  return FLAME_LINES[flameReason(sim)];
+}
 const _q = new THREE.Quaternion();
 const _m = new THREE.Matrix4();
 const FIRE_PARTS = new Set(['flame', 'coals', 'glow']);
@@ -65,6 +95,11 @@ export class Flame implements LatePart {
   private downT = -99;
   private flare = 0;
   private meter: HTMLDivElement;
+  /** One short line over the player while the flame is held: what to do with it. */
+  private say: HTMLDivElement;
+  private sayKey = '';
+  private sayT = 0;
+  private sayText = '';
   private meterBar: HTMLElement;
   private dots: THREE.InstancedMesh;
   private dotKey = '';
@@ -92,6 +127,9 @@ export class Flame implements LatePart {
     this.meter.innerHTML = '<i class="fk-fm-ico"></i><b><i></i></b>';
     this.meterBar = this.meter.querySelector('b > i') as HTMLElement;
     hudRoot.appendChild(this.meter);
+    this.say = document.createElement('div');
+    this.say.className = 'fk-flame-say';
+    hudRoot.appendChild(this.say);
     const dg = new THREE.CircleGeometry(0.13, 10).rotateX(-Math.PI / 2);
     this.dots = new THREE.InstancedMesh(dg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), 160);
     this.dots.count = 0;
@@ -317,6 +355,7 @@ export class Flame implements LatePart {
   frame(dt: number): void {
     if (!this.on) {
       this.meter.classList.remove('fk-on');
+      this.say.classList.remove('fk-on');
       return;
     }
     this.hideOriginals();
@@ -555,6 +594,28 @@ export class Flame implements LatePart {
       this.meter.classList.toggle('fk-fm-low', lv < 0.3);
       this.meter.classList.toggle('fk-fm-wind', this.gustK > 0.3);
     }
+    // ...and above it, one line saying what the flame is for right now.
+    const now = performance.now();
+    if (!(show && f.held)) this.sayText = '';
+    else if (now > this.sayT || !this.sayText) {
+      this.sayT = now + 300; // the guide is a path search: a few times a second is plenty
+      this.sayText = flameLine(this.ctx.sim);
+    }
+    const text = this.sayText;
+    this.say.classList.toggle('fk-on', !!text);
+    if (text) {
+      if (text !== this.sayKey) {
+        this.sayKey = text;
+        this.say.textContent = text;
+      }
+      const pr = v.project(_v.set(p.x, 3.05, p.z));
+      const W = window.innerWidth;
+      const hw = (this.say.offsetWidth || 200) / 2 + 8;
+      const hh = (this.say.offsetHeight || 20) / 2;
+      const x = Math.max(hw, Math.min(W - hw, pr.x));
+      // Bottom edge just above the meter pill.
+      this.say.style.transform = `translate(${x.toFixed(1)}px, ${(pr.y - 16 - hh).toFixed(1)}px) translate(-50%, -50%)`;
+    }
   }
 
   dispose(): void {
@@ -569,6 +630,7 @@ export class Flame implements LatePart {
     this.heldGlow.removeFromParent();
     this.dots.removeFromParent();
     this.meter.remove();
+    this.say.remove();
     for (const u of this.ground.uFkWarm.value) u.z = 0;
   }
 }

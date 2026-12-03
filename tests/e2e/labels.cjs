@@ -79,7 +79,7 @@ function measure(hudSel) {
     if (r.width === 0 || r.height === 0 || cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity < 0.05) continue;
     hud.push({ cls: el.className, x0: r.left, x1: r.right, y0: r.top, y1: r.bottom });
   }
-  return { labels, hud };
+  return { labels, hud, W };
 }
 
 const hit = (a, b, m = 1) => a.x0 + m < b.x1 && a.x1 - m > b.x0 && a.y0 + m < b.y1 && a.y1 - m > b.y0;
@@ -113,7 +113,12 @@ const hit = (a, b, m = 1) => a.x0 + m < b.x1 && a.x1 - m > b.x0 && a.y0 + m < b.
         const s = __fk.sim;
         const pads = s.data.pads.filter((p) => s.state.pads[p.id] && s.state.pads[p.id].visible && !s.state.pads[p.id].done);
         const out = [];
-        for (const p of pads) if (!out.some((q) => Math.hypot(q[0] - p.x, q[1] - p.z) < 6)) out.push([p.x, p.z + 1.5, p.id]);
+        for (const p of pads) {
+          if (out.some((q) => Math.hypot(q[0] - p.x, q[1] - p.z) < 6)) continue;
+          out.push([p.x, p.z + 1.5, p.id]);
+          // Off to each side too, so the cluster's labels sit at the screen's left and right edges.
+          out.push([p.x + 5, p.z + 1.5, p.id + '@E'], [p.x - 5, p.z + 1.5, p.id + '@W']);
+        }
         const h = s.data.camp.hearth;
         out.push([h.x, h.z + 3, 'camp']);
         return { pads: pads.length, spots: out };
@@ -142,9 +147,12 @@ const hit = (a, b, m = 1) => a.x0 + m < b.x1 && a.x1 - m > b.x0 && a.y0 + m < b.
         }
         const m = samples[0];
         const clashes = new Set();
+        const clipped = new Set();
         const pairs = new Set();
         for (const q of samples) {
           for (const l of q.labels) for (const r of q.hud) if (hit(l, r)) clashes.add(`${l.id} under ${String(r.cls).split(' ')[0]}`);
+          // Wholly inside the screen horizontally (labels near an edge slide inwards).
+          for (const l of q.labels) if (l.x0 < -1 || l.x1 > q.W + 1) clipped.add(`${l.id} [${Math.round(l.x0)}..${Math.round(l.x1)}]`);
           for (let i = 0; i < q.labels.length; i++) for (let j = i + 1; j < q.labels.length; j++) if (hit(q.labels[i], q.labels[j], 2)) pairs.add(`${q.labels[i].id}+${q.labels[j].id}`);
         }
         const ids = samples.map((q) => q.labels.map((l) => l.id).sort().join(','));
@@ -153,7 +161,8 @@ const hit = (a, b, m = 1) => a.x0 + m < b.x1 && a.x1 - m > b.x0 && a.y0 + m < b.
         assert(clashes.size === 0, `${w}x${h} at ${name}: ${m.labels.length} pad labels, none under the HUD (${m.hud.length} HUD boxes)${clashes.size ? ' — ' + [...clashes].join(', ') : ''}`);
         assert(pairs.size === 0, `${w}x${h} at ${name}: no two pad labels overlap${pairs.size ? ' — ' + [...pairs].join(', ') : ''}`);
         assert(ids.every((x) => x === ids[0]), `${w}x${h} at ${name}: labels hold steady over 4 frames (${ids.join(' | ')})`);
-        if (name !== 'camp') assert(m.labels.some((l) => l.id === name), `${w}x${h} at ${name}: the pad the player stands by keeps its label`);
+        assert(clipped.size === 0, `${w}x${h} at ${name}: every pad label fully on screen${clipped.size ? ' — ' + [...clipped].join(', ') : ''}`);
+        if (name !== 'camp' && !name.includes('@')) assert(m.labels.some((l) => l.id === name), `${w}x${h} at ${name}: the pad the player stands by keeps its label`);
         checked += m.labels.length;
       }
       assert(checked > 0, `${w}x${h}: labels were on screen to check (${checked})`);

@@ -5,6 +5,7 @@ import './hud.css';
 import type { Sim } from '../sim';
 import { ackRehoused, housingInfo, type HousingInfo } from '../sim';
 import type { SimEvent } from '../sim';
+import type { StationDef } from '../data/types';
 import { VERSION_LABEL } from '../platform/version';
 import { ICON_CHECK, ICON_EMBER, ICON_FLAG, ICON_FLAME, ICON_GEAR, ICON_PEOPLE } from './icons';
 
@@ -39,6 +40,8 @@ interface Floater {
   t: number;
   max: number;
   world: { x: number; y: number; z: number };
+  /** A celebration ("Steel axe!"): nothing else is printed over it. */
+  big: boolean;
 }
 
 export class Hud {
@@ -58,6 +61,11 @@ export class Hud {
   private toasts: HTMLDivElement;
   private floaters: HTMLDivElement;
   private hint: HTMLDivElement;
+  /** Small contextual nudge ("Stand still to pick up"), same look as the first-touch hint. */
+  private nudge: HTMLDivElement;
+  private nudgeT = 0;
+  private pickT = 0;
+  private pickCool = 0;
   /** Five taps on the population pill. */
   onSecretTap: () => void = () => {};
   private shownEmbers = 0;
@@ -77,7 +85,9 @@ export class Hud {
   private lastQuest = '';
   private floats: Floater[] = [];
   private sheet: SettingsSheet;
-  private toastQueue: { text: string; kind: string }[] = [];
+  private toastQueue: { text: string; kind: string; n: number }[] = [];
+  /** Toasts shown recently, by text (for coalescing repeats). */
+  private toastShown = new Map<string, { at: number; n: number; el: HTMLElement }>();
   /** Safe-area insets in px (read from the CSS variables via a probe element, refreshed on resize). */
   private safe = { top: 0, right: 0, bottom: 0, left: 0 };
   private readSafe(): void {
@@ -153,6 +163,8 @@ export class Hud {
     this.root.appendChild(this.toasts);
     this.hint = h('div', 'fk-hint', 'Touch &amp; drag anywhere to walk');
     this.root.appendChild(this.hint);
+    this.nudge = h('div', 'fk-hint fk-nudge fk-gone');
+    this.root.appendChild(this.nudge);
 
     this.sheet = new SettingsSheet(this.root, settings);
     gear.addEventListener('click', () => {
@@ -189,7 +201,8 @@ export class Hud {
       let text = '';
       if (n?.kind === 'cabin' && n.visible) text = `Camp is full — raise a cabin`;
       else if (n?.kind === 'hearth' && n.visible) text = `Camp is full — raise the Hearth for ${n.tents} more tents`;
-      else if (n?.kind === 'cabin' || n?.kind === 'hearth') text = 'Camp is full — more homes come with the next upgrades';
+      // Nothing to build yet: say what to do (the Hearth's raises bring the next homes, and cabins once built).
+      else if (n?.kind === 'cabin' || n?.kind === 'hearth') text = info.cabinsBuilt > 0 ? 'Camp is full — raise the Hearth for more tents and cabins' : 'Camp is full — raise the Hearth for more homes';
       if (!text) continue;
       this.hintedCap = e.capacity;
       this.toast(text, 'note');
@@ -206,8 +219,24 @@ export class Hud {
     ackRehoused(sim);
   }
 
+  /**
+   * Queue a toast. The same text never shows twice within TOAST_REPEAT s: a repeat while it is queued or on
+   * screen is folded into it ("A new tent goes up!" x3 -> "3 new tents go up!"), a later one is dropped.
+   */
   toast(text: string, kind: string): void {
-    this.toastQueue.push({ text, kind });
+    const now = performance.now() / 1000;
+    const q = this.toastQueue.find((t) => t.text === text);
+    if (q) {
+      q.n++;
+      return;
+    }
+    const shown = this.toastShown.get(text);
+    if (shown && now - shown.at < TOAST_REPEAT) {
+      shown.n++;
+      if (shown.el.isConnected && !shown.el.classList.contains('fk-out')) shown.el.textContent = toastCount(text, shown.n);
+      return;
+    }
+    this.toastQueue.push({ text, kind, n: 1 });
   }
 
   float(text: string, world: { x: number; y: number; z: number }, kind: string): void {
@@ -218,7 +247,7 @@ export class Hud {
     const el = h('div', `fk-float fk-${kind}`, '') as HTMLDivElement;
     el.textContent = text;
     this.floaters.appendChild(el);
-    this.floats.push({ el, x: 0, y: 0, t: 0, max: kind === 'big' ? 1.4 : 1.0, world: { ...world } });
+    this.floats.push({ el, x: 0, y: 0, t: 0, max: kind === 'big' ? 1.4 : 1.0, world: { ...world }, big: kind === 'big' });
   }
 
   update(sim: Sim, dt: number, project: (w: { x: number; y: number; z: number }) => { x: number; y: number; on: boolean }): void {
@@ -276,7 +305,28 @@ export class Hud {
     // Quest chip.
     if (s.tick !== this.questTick) this.updateQuest(sim);
     this.questTick = s.tick;
+    this.updatePickNudge(sim, dt);
     this.updateToastsAndFloaters(dt, project);
+  }
+
+  /**
+   * Walking through a station that has something to take shows nothing happening: picking up a new kind
+   * needs a pause. The first couple of times (ever) that the player keeps moving within reach of something
+   * they could take, a small hint says so; after that it never shows again.
+   */
+  private updatePickNudge(sim: Sim, dt: number): void {
+    this.nudgeT -= dt;
+    if (this.nudgeT <= 0 && !this.nudge.classList.contains('fk-gone')) this.nudge.classList.add('fk-gone');
+    this.pickCool -= dt;
+    if (nudgeCount() >= PICK_NUDGES || this.pickCool > 0) return;
+    this.pickT = pickBlocked(sim) ? this.pickT + dt : 0;
+    if (this.pickT < 0.6) return;
+    this.pickT = 0;
+    this.pickCool = 45;
+    bumpNudgeCount();
+    this.nudge.textContent = 'Stand still to pick up';
+    this.nudge.classList.remove('fk-gone');
+    this.nudgeT = 2.8;
   }
 
   private updateQuest(sim: Sim): void {
@@ -306,8 +356,11 @@ export class Hud {
     if (this.toastBusy <= 0 && this.toastQueue.length) {
       const t = this.toastQueue.shift()!;
       const el = h('div', `fk-toast fk-${t.kind}`);
-      el.textContent = t.text;
+      el.textContent = toastCount(t.text, t.n);
       this.toasts.appendChild(el);
+      const now = performance.now() / 1000;
+      for (const [k, v] of this.toastShown) if (now - v.at > TOAST_REPEAT) this.toastShown.delete(k);
+      this.toastShown.set(t.text, { at: now, n: t.n, el });
       const life = t.kind === 'card' ? 8000 : t.kind === 'note' ? 4200 : t.kind === 'area' ? 2600 : 1700;
       if (t.kind === 'card') {
         // A card stays a while; a tap puts it away.
@@ -326,8 +379,15 @@ export class Hud {
       if (f.t >= f.max) {
         f.el.remove();
         this.floats.splice(i, 1);
-        continue;
       }
+    }
+    // Oldest first: a newer popup that would land on one already placed (a "Steel axe!" celebration and
+    // the quest's "+25") is lifted just above it, so two never print over each other.
+    // (Plain ember popups may overlap each other as they always have: only celebrations claim their space.)
+    const placed: { x0: number; x1: number; y0: number; y1: number; big: boolean }[] = [];
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    for (const f of this.floats) {
       const p = project(f.world);
       const k = f.t / f.max;
       const rise = (1 - Math.pow(1 - k, 2)) * 60;
@@ -335,15 +395,74 @@ export class Hud {
       // Never cut off at a screen edge: keep the whole popup inside the safe area.
       const hw = ((f.el.offsetWidth || 40) * sc) / 2 + 10;
       const hh = ((f.el.offsetHeight || 24) * sc) / 2 + 6;
-      const W = window.innerWidth;
-      const H = window.innerHeight;
       const x = Math.max(hw + this.safe.left, Math.min(W - hw - this.safe.right, p.x));
-      const y = Math.max(hh + this.safe.top, Math.min(H - hh - this.safe.bottom, p.y - rise));
+      let y = Math.max(hh + this.safe.top, Math.min(H - hh - this.safe.bottom, p.y - rise));
+      if (p.on) {
+        for (let guard = 0; guard < 6; guard++) {
+          const hit = placed.find((r) => (r.big || f.big) && x - hw + 10 < r.x1 && x + hw - 10 > r.x0 && y - hh + 6 < r.y1 && y + hh - 6 > r.y0);
+          if (!hit) break;
+          y = hit.y0 - (hh - 6) - 2;
+        }
+        y = Math.max(hh + this.safe.top, y);
+        placed.push({ x0: x - hw + 10, x1: x + hw - 10, y0: y - hh + 6, y1: y + hh - 6, big: f.big });
+      }
       f.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
       f.el.style.opacity = String(k > 0.7 ? (1 - k) / 0.3 : 1);
       f.el.style.visibility = p.on ? 'visible' : 'hidden';
     }
   }
+}
+
+/** How many times (ever, on this device) the "Stand still to pick up" hint may show. */
+const PICK_NUDGES = 2;
+const NUDGE_KEY = 'fk-nudge-pick';
+let nudgeMem = 0;
+function nudgeCount(): number {
+  try {
+    return Math.max(nudgeMem, Number(localStorage.getItem(NUDGE_KEY) ?? 0) || 0);
+  } catch {
+    return nudgeMem;
+  }
+}
+function bumpNudgeCount(): void {
+  nudgeMem = nudgeCount() + 1;
+  try {
+    localStorage.setItem(NUDGE_KEY, String(nudgeMem));
+  } catch {
+    /* private mode: remember for this session only */
+  }
+}
+
+/**
+ * True while the player walks (does not pause) within reach of a station holding something they could take
+ * but that the sim only hands over after a pause (a new kind on top of the pack). Mirrors Sim.playerPick.
+ * When the sim exposes its own "could take if still" reason, this becomes a one-line read of it.
+ */
+export function pickBlocked(sim: Sim): boolean {
+  const s = sim.state;
+  const p = s.player;
+  if (s.flame.held || p.stack.length >= p.capacity) return false;
+  const si = sim as unknown as { stationsInReach(): StationDef[]; moveX: number; moveZ: number };
+  const moving = Math.hypot(p.vx, p.vz) > 1.6 && Math.hypot(si.moveX ?? 0, si.moveZ ?? 0) > 0.3;
+  if (!moving || typeof si.stationsInReach !== 'function') return false;
+  const top = p.stack[p.stack.length - 1];
+  for (const d of si.stationsInReach()) {
+    if (d.type === 'node' || d.id === p.returning) continue;
+    const it = sim.takeable(d.id);
+    if (it && it !== top) return true;
+  }
+  return false;
+}
+
+/** Seconds within which the same toast text is not shown again (repeats fold into the one on screen). */
+const TOAST_REPEAT = 8;
+
+/** A toast that happened n times at once: "A new tent goes up!" -> "3 new tents go up!"; otherwise "… ×3". */
+export function toastCount(text: string, n: number): string {
+  if (n <= 1) return text;
+  const m = /^An? new (\w+) (goes|is) (.*)$/.exec(text);
+  if (m) return `${n} new ${m[1]}s ${m[2] === 'goes' ? 'go' : 'are'} ${m[3]}`;
+  return `${text} ×${n}`;
 }
 
 /** Consistent units on the quest chip: what is still needed ("120 embers to go", "3/5"). */

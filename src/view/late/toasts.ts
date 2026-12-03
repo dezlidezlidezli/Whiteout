@@ -1,6 +1,6 @@
 // Toast hygiene for the busy late game: everything the view toasts passes through here first.
 //  - a burst of caravan order completions becomes one toast ("3 orders complete  +940")
-//  - identical toasts waiting in line are merged, at most a few wait, and anything stale is dropped
+//  - identical toasts waiting in line are merged (the HUD shows the count), at most a few wait, and anything stale is dropped
 //    (a toast is a moment, not a log), so nothing drips out minutes later
 // The HUD still draws them; Open Season keeps them clear of the order tracker (late.css, .fk-os).
 
@@ -9,7 +9,7 @@ import type { ViewHooks } from '../view';
 import type { LateCtx, LatePart } from './ctx';
 
 type Kind = Parameters<ViewHooks['toast']>[1];
-interface Pending { text: string; kind: Kind; t: number }
+interface Pending { text: string; kind: Kind; t: number; n: number }
 
 const MAX_WAITING = 3;
 const STALE = { area: 7, other: 4 };
@@ -32,9 +32,10 @@ export class ToastGate implements LatePart {
     const same = this.pending.find((p) => p.text === text);
     if (same) {
       same.t = now;
+      same.n++;
       return;
     }
-    this.pending.push({ text, kind, t: now });
+    this.pending.push({ text, kind, t: now, n: 1 });
     while (this.pending.length > MAX_WAITING) {
       const i = this.pending.findIndex((p) => p.kind !== 'area');
       this.pending.splice(i >= 0 ? i : 0, 1);
@@ -66,7 +67,8 @@ export class ToastGate implements LatePart {
     this.pending = this.pending.filter((p) => now - p.t < (p.kind === 'area' ? STALE.area : STALE.other));
     if (this.pending.length && now >= this.nextAt) {
       const p = this.pending.shift()!;
-      this.orig.call(this.hooks, p.text, p.kind);
+      // Repeats merged here still count: the HUD folds them into one toast ("3 new tents go up!").
+      for (let i = 0; i < p.n; i++) this.orig.call(this.hooks, p.text, p.kind);
       this.nextAt = now + (p.kind === 'area' ? 1.6 : 0.9);
     }
   }

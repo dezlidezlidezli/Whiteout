@@ -238,6 +238,8 @@ export class PadVisual {
   /** Declutter target for the label (see update). */
   declutter = 1;
   private dScale = 1;
+  /** Margin (NDC) kept between a label bubble and the screen's left/right edge. */
+  static edgeNdc = 0.04;
   /** Metres within which pads show their 3D icon (the view lowers it on the Smooth tier). */
   static iconRange = 10;
   private iconShow = 1;
@@ -347,8 +349,9 @@ export class PadVisual {
    */
   /** How far (NDC) the label currently slides sideways from its pad. */
   labelSlideNdc(): number {
-    return -this.labelMesh.position.x / 4.8;
+    return this.slideNdc;
   }
+  private slideNdc = 0;
 
   keepOnScreen(cam: THREE.Camera, lift = 0, avoid: { x0: number; x1: number; y0: number; y1: number }[] = []): { x: number; y: number; depth: number } | null {
     if (!this.root.visible) return null;
@@ -359,20 +362,25 @@ export class PadVisual {
       this.tether.visible = false;
       return null;
     }
-    // The label is ~0.25 NDC half-wide at the default zoom: start sliding just before it would clip.
-    const lim = 0.72;
+    // How wide the bubble is on screen here (NDC per metre at the label's depth): it is 2.25 m wide at
+    // full size, up to 8% more while it pulses. The whole bubble stays inside the screen (and its safe
+    // margin): it slides inwards by exactly what is needed, with a tether back to its pad.
+    _lp2.set(this.def.x + 1, this.root.position.y + 1.6, this.def.z).project(cam);
+    const perM = Math.max(1e-3, Math.abs(_lp2.x - _lp.x));
+    const hw = 1.125 * 1.08 * perM * Math.max(0.2, this.root.scale.x);
+    const lim = Math.max(0, 1 - PadVisual.edgeNdc - hw);
     let over = _lp.x > lim ? _lp.x - lim : _lp.x < -lim ? _lp.x + lim : 0;
     // Never under a HUD button or pill: first slide sideways a little (towards the middle), then drop the
     // label down onto its pad; if even that is covered (the pad itself is under the HUD) the label hides.
     // The bubble is drawn in the lower part of the label plane: its centre sits a little below the anchor.
-    const hits = (cx: number, ly: number) => avoid.find((r) => !(ly - 0.11 > r.y1 + 0.01 || ly + 0.11 < r.y0 - 0.01 || cx - 0.3 > r.x1 || cx + 0.3 < r.x0));
+    const hits = (cx: number, ly: number) => avoid.find((r) => !(ly - 0.11 > r.y1 + 0.01 || ly + 0.11 < r.y0 - 0.01 || cx - hw > r.x1 || cx + hw < r.x0));
     let ly = _lp.y - 0.03 + lift * 0.1;
     let y = 1.55 + this.hot * 0.15 + lift;
     let r = hits(_lp.x - over, ly);
     if (r) {
       // (+0.01: clear the box, not just touch its edge, or the re-test below fails on rounding and the label flickers.)
-      const need = r.x0 + r.x1 > 0 ? _lp.x - over + 0.31 - r.x0 : _lp.x - over - 0.31 - r.x1;
-      if (Math.abs(need) < 0.3 && !hits(_lp.x - over - need, ly)) {
+      const need = r.x0 + r.x1 > 0 ? _lp.x - over + hw + 0.01 - r.x0 : _lp.x - over - hw - 0.01 - r.x1;
+      if (Math.abs(need) < 0.3 && Math.abs(_lp.x - over - need) <= lim + 1e-6 && !hits(_lp.x - over - need, ly)) {
         over += need;
         r = undefined;
       }
@@ -387,8 +395,9 @@ export class PadVisual {
         return null;
       }
     }
-    // ~4.8 m of world per half-screen at the default zoom; slide only by what is needed.
-    this.labelMesh.position.x = -over * 4.8;
+    // Slide only by what is needed (in metres at the label's depth).
+    this.labelMesh.position.x = -over / perM;
+    this.slideNdc = over;
     this.labelMesh.position.y = y;
     const shifted = Math.abs(this.labelMesh.position.x) > 0.15 || lift > 0;
     this.tether.visible = shifted;
