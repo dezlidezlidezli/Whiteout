@@ -36,6 +36,7 @@ export class Engine {
   private noise: AudioBuffer;
   private rng: Rng;
   private voices = new Map<SfxName, ActiveVoice[]>();
+  private dead: ActiveVoice[] = [];
   private last = new Map<SfxName, number>();
   private moods: MoodPlayer[] = [];
   private current: MoodPlayer | null = null;
@@ -126,11 +127,23 @@ export class Engine {
     // voice bookkeeping: purge finished, steal oldest when over the cap
     let list = this.voices.get(name);
     if (!list) this.voices.set(name, (list = []));
-    for (let i = list.length - 1; i >= 0; i--) if (list[i].end <= t) list.splice(i, 1);
+    for (let i = list.length - 1; i >= 0; i--) if (list[i].end <= t) this.dead.push(list.splice(i, 1)[0]);
+    // Finished voices are unplugged from the bus a second after they end, so silent gain nodes cannot
+    // pile up on the graph over a long session.
+    for (let i = this.dead.length - 1; i >= 0; i--) {
+      if (this.dead[i].end + 1 > t) continue;
+      try {
+        this.dead[i].gain.disconnect();
+      } catch {
+        /* already gone */
+      }
+      this.dead.splice(i, 1);
+    }
     while (list.length >= spec.poly) {
       const old = list.shift()!;
       holdParam(old.gain.gain, t);
       old.gain.gain.setTargetAtTime(0, t, 0.012);
+      this.dead.push(old);
     }
 
     const vol = clamp(opts.volume ?? 1, 0, 1);
