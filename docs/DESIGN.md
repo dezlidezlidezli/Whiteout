@@ -241,7 +241,7 @@ compact walled loop opening towards the camp, with an arch and a path at each ga
 Counters sit in gaps of the outer palisade with the crowd massed beyond. Nothing may visibly stand
 inside anything else; `FOOTPRINT` holds visual radii per model for this. Flat decor (`FLAT_DECOR`)
 may overlap anything, natural scatter (`NATURAL_DECOR`) may overlap other natural scatter. Bump
-`LAYOUT_REV` (currently 9) whenever world placement changes: saves from another layout revision are
+`LAYOUT_REV` (currently 10) whenever world placement changes: saves from another layout revision are
 re-seated on load (player to the start, helpers home, walkers home, ember piles to their counters).
 
 **The layout audit** (`tests/layout.test.ts`) runs on the shipped data and with every mechanic on. It

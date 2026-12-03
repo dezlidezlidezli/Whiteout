@@ -58,7 +58,7 @@ export const STATIONS: StationDef[] = [
     id: 'crateA', type: 'pile', area: 'kettleYard', name: 'Fish crate', model: 'fishCrate', x: -3.4, z: 13.2,
     solid: { r: 0.75 }, reach: 1.75, item: 'fish', cap: 14, start: 6, refill: 0, accepts: true,
   },
-  { id: 'shelfYard', type: 'shelf', area: 'kettleYard', name: 'Bin', model: 'barrel', x: 5.0, z: 14.3, rot: 0,
+  { id: 'shelfYard', type: 'shelf', area: 'kettleYard', name: 'Bin', model: 'barrel', x: 5.0, z: 13.75, rot: 0,
     solid: { r: 0.45 }, reach: 1.7 },
   {
     id: 'kettleA', type: 'processor', area: 'kettleYard', name: 'Kettle', model: 'kettle', x: -2.2, z: 10.0,
@@ -133,7 +133,7 @@ function pines(): StationDef[] {
   // A compact grove (3 × 6) right next to the woodpile and sawmill, ~2.6 m apart with ~2 m lanes.
   for (let k = 0; k < 6; k++) {
     const gz = -7.6 + k * 2.6;
-    for (const gx of [-19.6, -17.0, -14.4]) {
+    for (const gx of [-19.6, -17.0, -14.5]) {
       const x = gx + (r() - 0.5) * 0.5;
       const z = gz + (r() - 0.5) * 0.5;
       out.push({
@@ -185,19 +185,19 @@ export const PADS: PadDef[] = [
   // ---- Kettle Yard ----
   { id: 'pad_pack1', area: 'kettleYard', x: 1.4, z: 13.0, label: 'Bigger pack', cost: 20, requires: [],
     effects: [{ type: 'capacity', add: 3 }], icon: { item: 'fish' } },
-  { id: 'pad_kettleB', area: 'kettleYard', x: 1.6, z: 10.0, label: 'Second kettle', cost: 50, requires: ['pad_pack1'],
+  { id: 'pad_kettleB', area: 'kettleYard', x: 1.6, z: 10.0, label: 'Second kettle', cost: 35, requires: ['pad_pack1'],
     effects: [{ type: 'unlock', id: 'kettleB' }], icon: { prop: 'kettle' } },
-  { id: 'pad_counterB', area: 'kettleYard', x: 3.2, z: 14.4, label: 'Second counter', cost: 110, requires: ['pad_kettleB'],
+  { id: 'pad_counterB', area: 'kettleYard', x: 3.2, z: 14.4, label: 'Second counter', cost: 90, requires: ['pad_kettleB'],
     effects: [{ type: 'unlock', id: 'counterB' }], icon: { prop: 'counter' } },
-  { id: 'pad_ladles', area: 'camp', x: -7.0, z: 9.0, label: 'Iron ladles', cost: 75, requires: ['pad_counterB'],
+  { id: 'pad_ladles', area: 'camp', x: -7.0, z: 9.0, label: 'Iron ladles', cost: 55, requires: ['pad_counterB'],
     effects: [{ type: 'mod', key: 'cookSpeed', mul: 1.25 }, { type: 'mod', key: 'transferRate', mul: 1.15 }], icon: { prop: 'kettle' } },
-  { id: 'pad_fisherYard', area: 'kettleYard', x: -4.0, z: 7.2, label: 'Hire a fisher', cost: 140, requires: ['pad_ladles'],
+  { id: 'pad_fisherYard', area: 'kettleYard', x: -4.0, z: 7.2, label: 'Hire a fisher', cost: 110, requires: ['pad_ladles'],
     requiresPop: 6, effects: [{ type: 'hire', helper: 'yardFisher' }], icon: { character: 'fisher' } },
-  { id: 'pad_porter', area: 'kettleYard', x: 4.4, z: 7.6, label: 'Hire a porter', cost: 150, requires: ['pad_fisherYard'],
+  { id: 'pad_porter', area: 'kettleYard', x: 4.4, z: 7.6, label: 'Hire a porter', cost: 110, requires: ['pad_fisherYard'],
     requiresPop: 10, effects: [{ type: 'hire', helper: 'porter' }], icon: { character: 'porter' } },
   { id: 'pad_crateB', area: 'kettleYard', x: -4.4, z: 14.8, label: 'Cut another fishing hole', cost: 160, requires: ['pad_porter'],
     effects: [{ type: 'unlock', id: 'streamHole2' }], icon: { prop: 'iceHole' } },
-  { id: 'pad_beltA', area: 'kettleYard', x: -0.8, z: 13.6, label: 'Stew conveyor', cost: 260, requires: ['pad_porter'],
+  { id: 'pad_beltA', area: 'kettleYard', x: -0.8, z: 13.6, label: 'Stew conveyor', cost: 190, requires: ['pad_porter'],
     effects: [{ type: 'unlock', id: 'beltA' }], icon: { prop: 'conveyor' } },
   { id: 'pad_pack2', area: 'kettleYard', x: 1.4, z: 13.0, label: 'Bigger pack', cost: 250, requires: ['pad_beltA', 'pad_crateB'],
     effects: [{ type: 'capacity', add: 3 }], icon: { item: 'stew' } },
@@ -259,12 +259,13 @@ export const DECOR: DecorDef[] = [
   { id: 'sign_yard', area: 'camp', model: 'signpost', x: 5.6, z: 10.4, rot: 0.3 },
   { id: 'lantern2', area: 'kettleYard', model: 'lantern', x: 6.2, z: 8.4 },
   { id: 'lantern3', area: 'kettleYard', model: 'lantern', x: -6.2, z: 15.9 },
-  { id: 'bench1', area: 'camp', model: 'bench', x: -2.6, z: 2.3, rot: 2.3 },
-  { id: 'bench2', area: 'camp', model: 'bench', x: 2.6, z: 2.3, rot: -2.3 },
+  { id: 'bench1', area: 'camp', model: 'bench', x: -2.0, z: 3.8, rot: 2.66 },
+  { id: 'bench2', area: 'camp', model: 'bench', x: 2.0, z: 3.8, rot: -2.66 },
   { id: 'snowman1', area: 'camp', model: 'snowman', x: -12.8, z: 10.0, solid: { r: 0.45 } },
-  { id: 'sled1', area: 'pinewood', model: 'sled', x: -12.6, z: -9.2, rot: 0.6, solid: { r: 0.6 } },
   { id: 'sign_lake', area: 'frozenLake', model: 'signpost', x: 9.4, z: 4.0, rot: -0.4 },
   { id: 'sign_ridge', area: 'ironridge', model: 'signpost', x: -4.0, z: -9.6, rot: 0.2 },
 ];
 
-export const PLAYER_START: Vec2 = { x: -1.6, z: 13.6 };
+// Open ground between the first kettle and the fish crate, in clear view: not under a counter roof (which the
+// camera dithers see-through when the player stands behind it). The layout audit checks it stays clear.
+export const PLAYER_START: Vec2 = { x: -0.4, z: 11.7 };

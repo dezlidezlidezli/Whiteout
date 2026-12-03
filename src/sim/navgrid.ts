@@ -206,12 +206,21 @@ export class NavGrid {
     let c = this.cellOf(fx, fz);
     if (c < 0) return null;
     if (dist[c] < 0) {
+      // Pressed against a solid (the player's own cell is blocked): step to the nearest routable cell, never the
+      // one with the lowest distance, which can lie on the far side of a thin wall the player cannot cross.
+      const ci = c % nx;
       let best = -1;
+      let bd = Infinity;
       for (let dj = -2; dj <= 2; dj++) {
         for (let di = -2; di <= 2; di++) {
+          if (ci + di < 0 || ci + di >= nx) continue;
           const cc = c + dj * nx + di;
           if (cc < 0 || cc >= dist.length || dist[cc] < 0) continue;
-          if (best < 0 || dist[cc] < dist[best]) best = cc;
+          const e = Math.hypot(this.x0 + (cc % nx) * CELL - fx, this.z0 + Math.floor(cc / nx) * CELL - fz) + dist[cc] * 1e-4;
+          if (e < bd) {
+            bd = e;
+            best = cc;
+          }
         }
       }
       if (best < 0) return null;

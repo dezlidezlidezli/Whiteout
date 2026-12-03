@@ -123,7 +123,7 @@ export const MECH: MechDef = {
     { id: 'fPineV2', zone: 'dsPine', x: -22.6, z: -8.8, kind: 'villager', villager: 'lv_pine6' },
     { id: 'fPineMark', zone: 'dsPine', x: -24.6, z: 0.2, kind: 'landmark', decor: 'lm_pineStatue' },
     { id: 'fLakeCache', zone: 'dsLake', x: 33.2, z: -9.4, kind: 'embers', amount: 300 },
-    { id: 'fLakeCrate', zone: 'dsLake', x: 31.4, z: -14.8, kind: 'crate', station: 'crateFindLake' },
+    { id: 'fLakeCrate', zone: 'dsLake', x: 31.4, z: -14.7, kind: 'crate', station: 'crateFindLake' },
     { id: 'fLakeV1', zone: 'dsLake', x: 33.8, z: -12.8, kind: 'villager', villager: 'lv_lake5' },
     { id: 'fLakeV2', zone: 'dsLake', x: 29.6, z: -10.0, kind: 'villager', villager: 'lv_lake6' },
     { id: 'fLakeMark', zone: 'dsLake', x: 31.4, z: -11.6, kind: 'landmark', decor: 'lm_lakeSculpture' },
@@ -179,7 +179,7 @@ export const MECH: MechDef = {
     // One optional brazier per earlier yard: lighting it makes the whole valley a little Cosier for good (a small permanent price bonus).
     { id: 'brazierYard', area: 'kettleYard', x: 2.8, z: 6.0, kind: 'yard' },
     { id: 'brazierPine', area: 'pinewood', x: -10.2, z: 9.8, kind: 'yard' },
-    { id: 'brazierLake', area: 'frozenLake', x: 27.8, z: 7.0, kind: 'yard' },
+    { id: 'brazierLake', area: 'frozenLake', x: 27.8, z: 7.42, kind: 'yard' },
     { id: 'brazierRidge', area: 'ironridge', x: 0.6, z: -28.4, kind: 'yard' },
     // The Trail of Light up Beacon Peak (lit in order; legs of ~6–9 m around the rock barriers).
     { id: 'trail1', area: 'beaconPeak', x: 0.0, z: -30.4, kind: 'trail', order: 1 },
@@ -230,7 +230,7 @@ export function mechDecor(): DecorDef[] {
   out.push({ id: 'lm_pineStatue', area: 'pinewood', model: 'statue', x: -24.6, z: 0.2, unlockedBy: 'fPineMark' });
   out.push({ id: 'lm_lakeSculpture', area: 'frozenLake', model: 'iceSculpture', x: 31.4, z: -11.6, unlockedBy: 'fLakeMark' });
   out.push({ id: 'foundBoard', area: 'camp', model: 'foundBoard', x: -5.0, z: 9.6, unlockedBy: 'pad_lantern' });
-  out.push({ id: 'monument', area: 'camp', model: 'monument', x: 6.2, z: 8.6, unlockedBy: 'allFound' });
+  out.push({ id: 'monument', area: 'camp', model: 'monument', x: 6.75, z: 7.1, unlockedBy: 'allFound' });
   return out;
 }
 
@@ -238,7 +238,7 @@ export function mechStations(): StationDef[] {
   return [
     { id: 'crateFindPine', type: 'pile', area: 'pinewood', name: 'Buried crate', model: 'buriedCrate', x: -23.8, z: 4.2,
       solid: { r: 0.5 }, reach: 1.6, item: 'plank', cap: 12, start: 12, refill: 0, unlockedBy: 'fPineCrate' },
-    { id: 'crateFindLake', type: 'pile', area: 'frozenLake', name: 'Buried crate', model: 'buriedCrate', x: 31.4, z: -14.8,
+    { id: 'crateFindLake', type: 'pile', area: 'frozenLake', name: 'Buried crate', model: 'buriedCrate', x: 31.4, z: -14.7,
       solid: { r: 0.5 }, reach: 1.6, item: 'smokedFish', cap: 12, start: 12, refill: 0, unlockedBy: 'fLakeCrate' },
     // Pit-head pile the mine lift hauls ore up into.
     { id: 'shaftPile', type: 'pile', area: 'ironridge', name: 'Pit-head pile', model: 'shaftPile', x: -9.6, z: -20.6,

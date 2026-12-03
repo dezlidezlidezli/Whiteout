@@ -14,8 +14,8 @@ describe('headless campaign bot', () => {
     expect(r.firstThaw).toBeLessThan(40);
     expect(r.firstPad).toBeLessThan(90);
     // Area targets (bot pace; humans land at 2–3 h overall).
-    expect(r.area1End).toBeGreaterThan(10 * min);
-    expect(r.area1End).toBeLessThan(13 * min);
+    expect(r.area1End).toBeGreaterThan(8.5 * min);
+    expect(r.area1End).toBeLessThan(11.5 * min);
     expect(r.area2End - r.area1End).toBeGreaterThan(13 * min);
     expect(r.area2End - r.area1End).toBeLessThan(25 * min);
     expect(r.area3End - r.area2End).toBeGreaterThan(18 * min);
@@ -39,6 +39,20 @@ describe('headless campaign bot', () => {
     expect(r.sim.state.season).toBeGreaterThan(1);
     expect(r.sim.state.orders.length).toBe(3);
     expect(r.sim.state.totals.distance).toBeGreaterThan(1000);
+  }, 120_000);
+
+  it('a casual, human-like player (slow reactions, no steering round stations) raises the Hearth in 10-14 minutes', () => {
+    // CasualPlayer models the hand-driven playtest's touch player; slow = 3 reacts three times slower still.
+    const out: string[] = [];
+    for (const [seed, slow] of [[1, 1], [2, 1], [3, 3]] as const) {
+      const r = runBot({ seed, maxMinutes: 25, casual: true, casualSlow: slow, stopAtHearth: 2 });
+      out.push(`casual seed ${seed} x${slow}: Hearth 2 at ${(r.area1End / 60).toFixed(1)} min`);
+      expect(r.area1End, out.join('; ')).toBeGreaterThan(9.5 * min);
+      expect(r.area1End, out.join('; ')).toBeLessThan(14 * min);
+      // No dead stretch for a person either.
+      expect(r.longestGap, out.join('; ')).toBeLessThan(150);
+    }
+    (globalThis as any).process?.stdout?.write?.(out.join('\n') + '\n');
   }, 120_000);
 
   it('is deterministic for a seed', () => {

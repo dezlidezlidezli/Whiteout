@@ -42,9 +42,86 @@ export interface BotResult {
   firstPad: number;
 }
 
-export function runBot(opts: { seed?: number; maxMinutes?: number; endlessMinutes?: number; verbose?: boolean; data?: GameData } = {}): BotResult {
+/**
+ * A slower, human-like policy modelled on the hand-driven playtest's touch player (qa4 player2.cjs): it reads the
+ * guide only every few tenths of a second (reaction time), pushes the stick straight at the next nav waypoint
+ * (no steering round stations it passes), eases off near the target, lets go once inside the target's reach
+ * (overshooting by its reaction time), and wiggles sideways when it notices it has not moved.
+ */
+export class CasualPlayer {
+  private t = 0;
+  private nextRead = 0;
+  private g: ReturnType<Sim['guide']> = null;
+  private mx = 0;
+  private mz = 0;
+  private lastPos: { x: number; z: number; t: number } | null = null;
+  private wiggle = 0;
+  private wiggleDir = 1;
+  private rnd: () => number;
+  /** Reaction scale: 1 = the tester's touch loop (reads every ~0.3–0.6 s, pauses ~0.5 s at each target). */
+  constructor(seed = 7, private slow = 1) {
+    let r = seed * 7919 + 13;
+    this.rnd = () => (r = (r * 48271) % 2147483647) / 2147483647;
+  }
+  update(sim: Sim, dt: number): void {
+    this.t += dt;
+    if (this.t < this.nextRead) {
+      sim.setMove(this.mx, this.mz);
+      return;
+    }
+    const p = sim.state.player;
+    this.g = sim.guide();
+    const g = this.g;
+    if (!g) {
+      this.set(sim, 0, 0, 0.3);
+      return;
+    }
+    const d = Math.hypot(g.x - p.x, g.z - p.z);
+    const arrive = Math.max(0.5, g.reach - 0.05);
+    if (d < arrive) {
+      this.lastPos = null;
+      this.set(sim, 0, 0, (0.3 + this.rnd() * 0.2) * this.slow);
+      return;
+    }
+    const w = sim.navFromPlayer(g.x, g.z);
+    let dx = w.x - p.x;
+    let dz = w.z - p.z;
+    const L = Math.hypot(dx, dz) || 1;
+    dx /= L;
+    dz /= L;
+    if (this.wiggle > 0) {
+      const ox = -dz * this.wiggleDir;
+      const oz = dx * this.wiggleDir;
+      dx = ox + dx * 0.3;
+      dz = oz + dz * 0.3;
+      this.wiggle--;
+    }
+    const near = d < 4.5;
+    const mag = near ? Math.max(17, Math.min(50, 8 + d * 10)) / 50 : 1;
+    const l2 = Math.hypot(dx, dz) || 1;
+    if (this.lastPos) {
+      const el = this.t - this.lastPos.t;
+      if (el > 1.2) {
+        if (Math.hypot(p.x - this.lastPos.x, p.z - this.lastPos.z) < 0.35 * el) {
+          this.wiggle = 3;
+          this.wiggleDir = -this.wiggleDir;
+        }
+        this.lastPos = { x: p.x, z: p.z, t: this.t };
+      }
+    } else this.lastPos = { x: p.x, z: p.z, t: this.t };
+    this.set(sim, (dx / l2) * mag, (dz / l2) * mag, ((near ? 0.15 : 0.3) + this.rnd() * 0.15) * this.slow);
+  }
+  private set(sim: Sim, x: number, z: number, wait: number): void {
+    this.mx = x;
+    this.mz = z;
+    sim.setMove(x, z);
+    this.nextRead = this.t + wait;
+  }
+}
+
+export function runBot(opts: { seed?: number; maxMinutes?: number; endlessMinutes?: number; verbose?: boolean; data?: GameData; casual?: boolean; casualSlow?: number; stopAtHearth?: number } = {}): BotResult {
   const sim = new Sim(opts.data ?? GAME_DATA, { seed: opts.seed ?? 1 });
-  const bot = new Autopilot();
+  const bot = opts.casual ? new CasualPlayer(opts.seed ?? 1, opts.casualSlow ?? 1) : new Autopilot();
   const maxT = (opts.maxMinutes ?? 240) * 60;
   const endlessT = (opts.endlessMinutes ?? 20) * 60;
   const milestones: Milestone[] = [];
@@ -68,6 +145,7 @@ export function runBot(opts: { seed?: number; maxMinutes?: number; endlessMinute
       else if (e.type === 'hearthUp') {
         milestones.push({ t, what: `HEARTH L${e.level}` });
         ends[e.level - 1] = t;
+        if (opts.stopAtHearth && e.level >= opts.stopAtHearth) finished = true;
       } else if (e.type === 'beaconStage') milestones.push({ t, what: `BEACON stage ${e.stage}` });
       else if (e.type === 'finale') {
         milestones.push({ t, what: `FINALE ${e.phase}` });
@@ -85,6 +163,7 @@ export function runBot(opts: { seed?: number; maxMinutes?: number; endlessMinute
         longestNoGuide = Math.max(longestNoGuide, noGuide);
       } else noGuide = 0;
     }
+    if (finished) break;
     if (finaleDone >= 0 && t >= finaleDone + endlessT) {
       finished = true;
       break;

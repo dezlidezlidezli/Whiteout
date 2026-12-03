@@ -1,12 +1,23 @@
 // Carry the flame (docs/MECHANICS.md §5). Stand still a moment at the Hearth or a lit brazier with an empty
 // pack to take up the flame (both hands; no picking up while held); stand still at a source again to set it
-// back. Outside warmth it gutters (about 24 s in the lowland, 4 s on the peak, faster in wind gaps); a lit brazier restores it. Carry it to
+// back.
+//
+// When it can be taken (flameOffered): only once the player has been introduced to it, i.e. from the moment the
+// first flame quest (the Trail of Light) is the current quest onward, or while a Lantern Festival order is open;
+// and only while there is something to light (the next trail brazier, the finished Beacon, festival lamps, or,
+// after the introduction, an unlit yard brazier). Taking it must be deliberate: the player has to have stepped
+// into the source's zone already empty-handed (`armed`); arriving with anything in the pack (delivering logs to
+// the Hearth) disarms the take until they step out of the zone again, and setting the flame down disarms it too.
+// Setting it down is forgiving: standing still (or pressing against the Hearth) anywhere within
+// hearthRadius + SET_DOWN_MARGIN of the Hearth's centre sets it down. Outside warmth it gutters (about 24 s in the lowland, 4 s on the peak, faster in wind gaps); a lit brazier restores it. Carry it to
 // unlit braziers to light them (the Trail of Light in order), to the finished Beacon's crown for the finale,
 // and to festival lamps for Lantern Festival orders.
 
 import { festivalLampLit } from './endless';
 import { startFinale } from './finale';
+import type { GameData } from '../data/types';
 import type { Sim } from './sim';
+import type { SimState } from './state';
 
 export interface FlameState {
   held: boolean;
@@ -18,13 +29,18 @@ export interface FlameState {
   /** Seconds standing still at a flame source (take / set down after TAKE_T). */
   stillT: number;
   evT: number;
+  /** The player stepped into a source's zone with an empty pack (taking the flame is allowed while true). */
+  armed: boolean;
 }
 
 export function createFlame(): FlameState {
-  return { held: false, level: 0, lit: {}, beaconLit: false, lamps: {}, stillT: 0, evT: 0 };
+  return { held: false, level: 0, lit: {}, beaconLit: false, lamps: {}, stillT: 0, evT: 0, armed: false };
 }
 
 const TAKE_T = 0.6;
+/** Holding the flame, standing still this far beyond the Hearth's solid radius still sets it down (beyond
+ * the take zone and comfortably beyond where pushing into the Hearth leaves the player). */
+export const SET_DOWN_MARGIN = 2.5;
 /** Outside Beacon Peak the flame lasts this many times longer in the cold. */
 export const LOWLAND_FACTOR = 6;
 const SOURCE_R = 2.2;
@@ -61,17 +77,39 @@ export function nextTrail(sim: Sim) {
 export const trailComplete = (sim: Sim) => nextTrail(sim) === null;
 export const beaconReady = (sim: Sim) => sim.state.beacon >= 4 && trailComplete(sim) && !sim.state.flame.beaconLit;
 
+/** Has the player been introduced to the flame? From the first flame quest (the Trail of Light) on. */
+export function flameIntroduced(s: SimState, data: GameData): boolean {
+  const i = data.quests.findIndex((q) => q.guide?.type === 'flame');
+  if (i >= 0 && s.quest.index >= i) return true;
+  return s.orders.some((o) => o.festival);
+}
+
+/** Within the forgiving set-down ring round the Hearth. */
+export function inSetDownRing(sim: Sim, x: number, z: number): boolean {
+  const h = sim.data.camp.hearth;
+  return Math.hypot(h.x - x, h.z - z) <= sim.hearthRadius() + SET_DOWN_MARGIN;
+}
+
 export function updateFlame(sim: Sim, dt: number): void {
   const st = sim.state.flame;
   const p = sim.state.player;
   const m = sim.data.mech;
-  const still = Math.hypot(p.vx, p.vz) < 0.4;
-  const atSource = flameSources(sim).some((s) => Math.hypot(s.x - p.x, s.z - p.z) <= sourceR(sim, s.id));
+  const srcs = flameSources(sim);
+  const at = srcs.find((s) => Math.hypot(s.x - p.x, s.z - p.z) <= sourceR(sim, s.id)) ?? null;
+  const atSource = !!at;
+  // Arming: stepping into a source's zone empty-handed arms the take; anything in the pack there disarms it.
+  if (!atSource) st.armed = p.stack.length === 0;
+  else if (p.stack.length > 0) st.armed = false;
+  // Pressing against the Hearth (or the brazier) counts as standing still.
+  const h = sim.data.camp.hearth;
+  const still = Math.hypot(p.vx, p.vz) < 0.4 || (at ? sim.pressedToward(at.x, at.z) : st.held && sim.pressedToward(h.x, h.z));
+  // Holding it, the whole set-down ring round the Hearth counts as "at the Hearth".
+  const zone = atSource || (st.held && inSetDownRing(sim, p.x, p.z));
   // Taking it up or setting it down needs a fresh pause: after either, step away before the next (no flicker).
-  if (!still || !atSource) st.stillT = 0;
+  if (!still || !zone) st.stillT = 0;
   else if (st.stillT >= 0) st.stillT += dt;
   if (!st.held) {
-    if (st.stillT >= TAKE_T && p.stack.length === 0 && wantsFlame(sim)) {
+    if (st.stillT >= TAKE_T && st.armed && p.stack.length === 0 && flameOffered(sim)) {
       st.held = true;
       st.level = 1;
       st.stillT = -1; // latched until the player moves
@@ -79,11 +117,11 @@ export function updateFlame(sim: Sim, dt: number): void {
     }
     return;
   }
-  // Standing at a source tops the flame up. It is set down only at the Hearth, or anywhere once there is
-  // nothing left to light.
-  const atHearth = Math.hypot(sim.data.camp.hearth.x - p.x, sim.data.camp.hearth.z - p.z) <= sourceR(sim, 'hearth') + 0.6;
-  if (st.stillT >= TAKE_T * 2 && (atHearth || !wantsFlame(sim))) {
+  // Standing at a source tops the flame up. It is set down only at the Hearth (anywhere in the ring round it),
+  // or anywhere at a source once there is nothing left to light.
+  if (st.stillT >= TAKE_T * 2 && (inSetDownRing(sim, p.x, p.z) || !flameOffered(sim))) {
     st.held = false;
+    st.armed = false; // step out of the zone before taking it up again
     st.stillT = -1;
     sim.emit({ type: 'flameDown' });
     return;
@@ -150,4 +188,9 @@ export function wantsFlame(sim: Sim): boolean {
   if (next && sim.state.areasOpen[next.area]) return true;
   if (sim.data.mech.braziers.some((b) => b.kind === 'yard' && !st.lit[b.id] && sim.state.areasOpen[b.area])) return true;
   return sim.state.orders.some((o) => o.festival) && sim.data.mech.festivalLamps.some((l) => !st.lamps[l.id]);
+}
+
+/** Can the flame be taken up now: introduced (flameIntroduced) and something to light (wantsFlame). */
+export function flameOffered(sim: Sim): boolean {
+  return flameIntroduced(sim.state, sim.data) && wantsFlame(sim);
 }
