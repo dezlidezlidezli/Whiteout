@@ -59,7 +59,7 @@ export class CasualPlayer {
   private wiggleDir = 1;
   private rnd: () => number;
   /** Reaction scale: 1 = the tester's touch loop (reads every ~0.3–0.6 s, pauses ~0.5 s at each target). */
-  constructor(seed = 7, private slow = Number((globalThis as any).process?.env?.CASUAL_SLOW ?? 1)) {
+  constructor(seed = 7, private slow = 1) {
     let r = seed * 7919 + 13;
     this.rnd = () => (r = (r * 48271) % 2147483647) / 2147483647;
   }
@@ -119,9 +119,9 @@ export class CasualPlayer {
   }
 }
 
-export function runBot(opts: { seed?: number; maxMinutes?: number; endlessMinutes?: number; verbose?: boolean; data?: GameData; casual?: boolean; stopAtHearth?: number } = {}): BotResult {
+export function runBot(opts: { seed?: number; maxMinutes?: number; endlessMinutes?: number; verbose?: boolean; data?: GameData; casual?: boolean; casualSlow?: number; stopAtHearth?: number } = {}): BotResult {
   const sim = new Sim(opts.data ?? GAME_DATA, { seed: opts.seed ?? 1 });
-  const bot = opts.casual ? new CasualPlayer(opts.seed ?? 1) : new Autopilot();
+  const bot = opts.casual ? new CasualPlayer(opts.seed ?? 1, opts.casualSlow ?? 1) : new Autopilot();
   const maxT = (opts.maxMinutes ?? 240) * 60;
   const endlessT = (opts.endlessMinutes ?? 20) * 60;
   const milestones: Milestone[] = [];

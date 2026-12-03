@@ -143,12 +143,13 @@ function baseGuide(sim: Sim, g: import('../data/types').QuestGuide): GuideTarget
 function ordersGuide(sim: Sim): GuideTarget | null {
   const s = sim.state;
   const board = sim.stationDefs.get(sim.data.endless.board);
-  // Lantern Festival: carry a flame round the festival lamps (when the hands are free, or already holding it).
-  if (s.orders.some((o) => o.festival) && (s.flame.held || s.player.stack.length === 0 || s.orders.every((o) => o.festival))) {
+  const open = s.orders.filter((o): o is typeof o & { item: ItemKind } => o.got < o.n && !o.festival && o.item !== 'lanterns');
+  // Lantern Festival: carry a flame round the festival lamps when the hands are free, already holding it, or
+  // carrying nothing another order wants (then first put the pack away: the flame needs both hands).
+  if (s.orders.some((o) => o.festival) && (s.flame.held || s.player.stack.length === 0 || !open.some((o) => carrying(sim, o.item) > 0))) {
     const f = flameGuide(sim, 'festival');
     if (f) return f;
   }
-  const open = s.orders.filter((o): o is typeof o & { item: ItemKind } => o.got < o.n && !o.festival && o.item !== 'lanterns');
   if (!board || open.length === 0) return null;
   const dest = stTarget(board);
   for (const o of open) if (carrying(sim, o.item) > 0) return deliver(sim, o.item, dest);
