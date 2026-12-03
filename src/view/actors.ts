@@ -72,6 +72,25 @@ export function drawStack(items: ItemBatcher, stack: readonly ItemKind[], hidden
   top.set(_a.x + spring.x * 2.2, y, _a.z + spring.z * 2.2);
 }
 
+/** How much bigger a hand tool is drawn while it is being used (the grip stays in the hand): at the play
+ *  camera a working tool is otherwise a few pixels behind the body. The rig itself is untouched. */
+const TOOL_USE_SCALE: Record<string, number> = { axe: 1.45, pick: 1.5, rod: 1.2, spoon: 1.75 };
+const toolUse = new WeakMap<CharacterRig, number>();
+
+/** Ease the tool in hand towards its working size (`using`) or back to normal; call after animating the rig. */
+export function emphasiseTool(rig: CharacterRig, using: boolean, dt: number): void {
+  let w = toolUse.get(rig) ?? 0;
+  w += ((using ? 1 : 0) - w) * (1 - Math.exp(-dt * 8));
+  if (w < 1e-3) w = 0;
+  toolUse.set(rig, w);
+  let node = rig.root.userData.fkTool as THREE.Object3D | null | undefined;
+  if (node === undefined) node = rig.root.userData.fkTool = rig.root.getObjectByName('tool') ?? null;
+  if (!node) return;
+  const k = 1 + ((TOOL_USE_SCALE[node.userData.kind as string] ?? 1) - 1) * w;
+  // Scale the tool's own mesh (swapped meshes start at 1): the node's scale belongs to the rig (stowing).
+  for (const c of node.children) c.scale.setScalar(k);
+}
+
 interface HelperView {
   rig: CharacterRig;
   spring: StackSpring;
@@ -146,6 +165,7 @@ export class Actors {
     const action = workDef ? nodeAction(workDef.model) : this.playerAction ?? (this.cheerT > 0 && speed < 0.5 ? 'cheer' : 'none');
     this.fishLines[0].update(action === 'fish' && workDef ? workDef : null, this.player.root, time);
     animateCharacter(this.player, { time, speed, carrying: p.stack.length > 0, action });
+    emphasiseTool(this.player, !!workDef, dt);
     r.updateMatrixWorld(true);
     this.playerSpring.update(dt, p.vx, p.vz, this.playerYaw, p.stack.length);
     drawStack(items, p.stack, this.hidden.get('player') ?? 0, this.player.carryAnchor, this.playerYaw, this.playerSpring, time, this.playerTop);
@@ -167,6 +187,7 @@ export class Actors {
       const hTarget = h.target ? sim.stationDefs.get(h.target) : undefined;
       const hAction = h.action === 'chop' && hTarget && hTarget.type === 'node' ? nodeAction(hTarget.model) : h.action;
       animateCharacter(v.rig, { time: time + id.length, speed: hs, carrying: h.stack.length > 0, action: hAction });
+      emphasiseTool(v.rig, !h.moving && (hAction === 'chop' || hAction === 'mine' || hAction === 'fish' || hAction === 'cook'), dt);
       v.line.update(hAction === 'fish' && hTarget ? hTarget : null, v.rig.root, time);
       v.rig.root.updateMatrixWorld(true);
       v.spring.update(dt, h.moving ? Math.sin(v.yaw) * hs : 0, h.moving ? Math.cos(v.yaw) * hs : 0, v.yaw, h.stack.length);

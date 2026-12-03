@@ -9,7 +9,7 @@
 // Uses the shared item instancer (no extra draw calls) plus a tiny pool of additive glow sprites.
 
 import * as THREE from 'three';
-import type { ItemKind, ProcessorDef } from '../data/types';
+import type { ItemKind, ProcessorDef, RenderKind } from '../data/types';
 import type { Sim } from '../sim';
 import type { ItemBatcher } from './items';
 import type { StationView } from './world';
@@ -38,8 +38,9 @@ interface Profile {
 const PROFILES: Record<string, Profile> = {
   kettle: { mode: 'pot', at: [0, 1.12, 0], inEnd: 0.45, turn: 1 },
   greatKitchen: { mode: 'pot', at: [0, 1.4, 0.8], inEnd: 0.4, turn: 1 },
-  // The bench runs along X through the blade (at x 0.1), in front of the lean-to roof.
-  sawmill: { mode: 'bed', at: [-0.95, 1.02, 0.1], end: [1.0, 1.0, 0.1], inEnd: 0.25, turn: 0.55, scale: 1.15 },
+  // The bench runs along X through the blade (at x 0.1). The worked log rides the bench's front half, on top
+  // of the model's resting log and out from under the lean-to roof's shadow, so it reads from the play camera.
+  sawmill: { mode: 'bed', at: [-0.95, 1.12, 0.3], end: [1.0, 1.08, 0.3], inEnd: 0.25, turn: 0.55, scale: 1.5 },
   smokehouse: { mode: 'hook', at: [-0.12, 1.62, 1.2], inEnd: 0.2, turn: 0.55, fuel: [1.6, 0.5, 0], scale: 1.15 },
   forge: { mode: 'mouth', at: [0, 0.62, 0.78], inEnd: 0.25, turn: 0.62, glow: true, fuel: [0, 0.45, 0.6], scale: 1.45 },
 };
@@ -62,7 +63,12 @@ interface Slot {
   dustT: number;
   /** Seconds a freshly made glowing item stays hot on the output stack (forge). */
   hot: number;
+  /** The item being worked on the bench / hook, drawn on its own so it can stand out (see `focusItem`). */
+  focus: THREE.Mesh | null;
 }
+
+/** Albedo lift for the item being worked: it sits under a roof or eave and would read as a dark blob. */
+const FOCUS_LIFT = 1.4;
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
@@ -98,6 +104,7 @@ export class CookingView {
     if (s && s.obj !== v.obj) {
       // The prop was swapped (e.g. the steel kettle): find its parts again.
       s.glow?.removeFromParent();
+      s.focus?.removeFromParent();
       s = undefined;
     }
     if (!s) {
@@ -112,7 +119,7 @@ export class CookingView {
         glow.renderOrder = 6;
         this.parent.add(glow);
       }
-      s = { obj: v.obj, def: d, prof, lid, lidY: lid ? lid.position.y : 0, glow, lastU: 0, dustT: 0, hot: 0 };
+      s = { obj: v.obj, def: d, prof, lid, lidY: lid ? lid.position.y : 0, glow, lastU: 0, dustT: 0, hot: 0, focus: null };
       this.slots.set(d.id, s);
     }
     return s;
@@ -122,6 +129,42 @@ export class CookingView {
   inMachine(sim: Sim, id: string): number {
     const st = sim.state.stations[id];
     return st && st.kind === 'processor' && st.active && this.slots.has(id) ? 1 : 0;
+  }
+
+  private focusMats = new Map<RenderKind, THREE.Material>();
+
+  /**
+   * Draw the worked item of a bench/hook processor as its own small mesh: no shadow received (the lean-to
+   * roof or eave above would bury it) and a slightly lifted albedo, so the log on the saw or the fish on the
+   * hook reads at the play camera. One extra draw, only while that processor is working near the player.
+   */
+  private focusItem(s: Slot, items: ItemBatcher, kind: RenderKind, x: number, y: number, z: number, rotY: number, scale: number, rotX: number, rotZ: number): void {
+    const def = items.def(kind);
+    let mat = this.focusMats.get(kind);
+    if (!mat) {
+      mat = def.material.clone();
+      // Keep the shared material's shader patch (self-lit vertex colours) and its program.
+      mat.onBeforeCompile = def.material.onBeforeCompile;
+      mat.customProgramCacheKey = def.material.customProgramCacheKey;
+      const c = (mat as THREE.MeshLambertMaterial).color;
+      if (c) c.multiplyScalar(FOCUS_LIFT);
+      this.focusMats.set(kind, mat);
+    }
+    let m = s.focus;
+    if (!m) {
+      m = s.focus = new THREE.Mesh(def.geometry, mat);
+      m.castShadow = false;
+      m.receiveShadow = false;
+      m.rotation.order = 'YXZ';
+      m.name = 'cook:focus';
+      this.parent.add(m);
+    }
+    m.geometry = def.geometry;
+    m.material = mat;
+    m.position.set(x, y, z);
+    m.rotation.set(rotX, rotY, rotZ, 'YXZ');
+    m.scale.setScalar(scale);
+    m.visible = true;
   }
 
   private local(v: StationView, p: V3, out: THREE.Vector3): THREE.Vector3 {
@@ -153,6 +196,7 @@ export class CookingView {
         if (open > 0) s.lid.position.y = s.lidY + open * 0.1;
       }
       if (s.glow) s.glow.visible = false;
+      if (s.focus) s.focus.visible = false;
       s.hot = Math.max(0, s.hot - dt);
       if (active) {
         // 1) Ingredients arc in from the buffer (staggered when there are two).
@@ -176,7 +220,7 @@ export class CookingView {
         if (prof.mode === 'bed' && u >= prof.inEnd) {
           const end = this.local(v, prof.end!, _b);
           _c.lerpVectors(at, end, w);
-          items.add(kind, _c.x, _c.y, _c.z, yaw, prof.scale ?? 1, 0, 0);
+          this.focusItem(s, items, kind, _c.x, _c.y, _c.z, yaw, prof.scale ?? 1, 0, 0);
           // Sawdust while the blade bites.
           if (w > 0.3 && w < 0.75) {
             s.dustT -= dt;
@@ -188,7 +232,7 @@ export class CookingView {
         } else if (prof.mode === 'hook' && u >= prof.inEnd) {
           // Hanging from the hook, turning slowly in the smoke.
           const sway = Math.sin(t * 2.1 + d.x) * 0.12;
-          items.add(kind, at.x + sway * 0.1, at.y, at.z, t * 0.9, prof.scale ?? 1, Math.PI / 2, sway);
+          this.focusItem(s, items, kind, at.x + sway * 0.1, at.y, at.z, t * 0.9, prof.scale ?? 1, Math.PI / 2, sway);
           if (Math.abs(u - prof.turn) < 0.03 && s.lastU < prof.turn) this.hooks.puff(at.x, at.y + 0.15, at.z, 3, 0.2, 0.6, 0.45);
         } else if (prof.mode === 'mouth' && u >= prof.inEnd) {
           items.add(kind, at.x, at.y, at.z, t * 0.6, prof.scale ?? 1, 0, 0);
@@ -246,7 +290,12 @@ export class CookingView {
   }
 
   dispose(): void {
-    for (const s of this.slots.values()) s.glow?.removeFromParent();
+    for (const s of this.slots.values()) {
+      s.glow?.removeFromParent();
+      s.focus?.removeFromParent();
+    }
     this.slots.clear();
+    for (const m of this.focusMats.values()) m.dispose();
+    this.focusMats.clear();
   }
 }

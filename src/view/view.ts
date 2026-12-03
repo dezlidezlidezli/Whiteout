@@ -499,8 +499,10 @@ export class View {
     const H = innerHeight;
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-ui], .fk-pill, .fk-btn, .fk-ord, .fk-ord-season, .fk-quest'))) {
       const r = el.getBoundingClientRect();
-      // Buttons and pills only (the wide quest chip would make labels jump about).
-      if (r.width === 0 || r.height === 0 || r.top > H * 0.45 || (r.width > W * 0.45 && !el.classList.contains('fk-quest'))) continue;
+      // Buttons and pills only (the wide quest chip would make labels jump about). The orders tracker's
+      // cards run down the right edge past mid-screen: every card counts.
+      const tracker = el.classList.contains('fk-ord') || el.classList.contains('fk-ord-season');
+      if (r.width === 0 || r.height === 0 || (r.top > H * 0.45 && !tracker) || (r.width > W * 0.45 && !el.classList.contains('fk-quest'))) continue;
       this.hudRects.push({ x0: (r.left / W) * 2 - 1, x1: (r.right / W) * 2 - 1, y0: 1 - (r.bottom / H) * 2, y1: 1 - (r.top / H) * 2 });
     }
   }
@@ -524,12 +526,13 @@ export class View {
     for (const q of placed) {
       const cx = q.x - q.pv.labelSlideNdc();
       const cy = q.y - 0.06;
-      if (free(cx, cy, 0.26, 0.085)) {
+      // Half sizes cover the whole bubble at the top of its "affordable" pulse (+8%).
+      if (free(cx, cy, 0.3, 0.085)) {
         q.pv.declutter = 1;
-        taken.push({ x0: cx - 0.26, x1: cx + 0.26, y0: cy - 0.085, y1: cy + 0.085 });
-      } else if (free(cx, cy + 0.02, 0.17, 0.055)) {
+        taken.push({ x0: cx - 0.3, x1: cx + 0.3, y0: cy - 0.085, y1: cy + 0.085 });
+      } else if (free(cx, cy + 0.02, 0.19, 0.055)) {
         q.pv.declutter = 0.62;
-        taken.push({ x0: cx - 0.17, x1: cx + 0.17, y0: cy + 0.02 - 0.055, y1: cy + 0.02 + 0.055 });
+        taken.push({ x0: cx - 0.19, x1: cx + 0.19, y0: cy + 0.02 - 0.055, y1: cy + 0.02 + 0.055 });
       } else q.pv.declutter = 0;
     }
   }

@@ -830,6 +830,14 @@ export class WorldView {
     // Prefer the model's own markers when the art provides them.
     const mk = d.type === 'processor' ? (role === 'out' ? 'outputPoint' : 'inputPoint') : d.type === 'counter' ? 'itemAnchor' : d.type === 'deposit' ? 'fuelPoint' : '';
     const marker = mk && d.type !== 'deposit' ? v.obj.getObjectByName(mk) : undefined;
+    const own = VIEW_SPOTS[d.model]?.[role];
+    if (own) {
+      // The view's own spot wins over the model's marker (keeps a working mouth in sight).
+      const rot = d.rot ?? 0;
+      const c = Math.cos(rot);
+      const s = Math.sin(rot);
+      return out.set(d.x + own[0] * c + own[2] * s, own[1], d.z - own[0] * s + own[2] * c);
+    }
     if (marker) {
       marker.getWorldPosition(out);
       if (d.type === 'processor') out.y = 0;
@@ -852,6 +860,12 @@ export class WorldView {
     return this.stations.get(id)?.top ?? 1;
   }
 }
+
+/** Buffer spots the view places itself (model space), overriding the model's markers. The forge's inputs
+ *  stood right in front of its glowing mouth, hiding the ore being smelted: they move to the bellows side. */
+const VIEW_SPOTS: Record<string, Partial<Record<'in' | 'out', [number, number, number]>>> = {
+  forge: { in: [-1.2, 0, 1.0] },
+};
 
 /** Local offsets for station buffers (before rotation). */
 export function localSpot(d: StationDef, item: ItemKind | null, role: 'in' | 'out', top: number): THREE.Vector3 {

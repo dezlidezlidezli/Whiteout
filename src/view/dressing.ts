@@ -401,6 +401,8 @@ export class DressingView {
   readonly propDraws: { name: string; x: number; z: number; r: number }[] = [];
   /** Where every gate arch was drawn (centre and yaw; its span runs along local x). */
   readonly archDraws: { x: number; z: number; yaw: number }[] = [];
+  /** Lantern strings that widen a gate arch to its whole gateway (centre, length). */
+  readonly gateStrings: { x: number; z: number; len: number }[] = [];
   readonly mask: SnowMask;
   private data: GameData;
 
@@ -543,7 +545,30 @@ export class DressingView {
             o.position.set(mx, 0, mz);
             o.rotation.y = -Math.atan2(g.b.z - g.a.z, g.b.x - g.a.x);
             const w = (o.userData.width as number | undefined) ?? 4.4;
-            o.scale.set(Math.max(0.8, Math.min(1.6, span / w)), 1, 1);
+            const sx = Math.max(0.8, Math.min(1.6, span / w));
+            o.scale.set(sx, 1, 1);
+            // A gateway much wider than the arch (the Kettle Yard's whole 13.6 m north side): strings of
+            // lanterns run from each arch post to the wall end, so the full width reads as one entrance.
+            // Overhead only; their thin poles stand inside the arch post and the wall end (no new blockers).
+            const post = (w / 2) * sx;
+            const gap = span / 2 - post;
+            if (gap > 1.5) {
+              const ux = (g.b.x - g.a.x) / span;
+              const uz = (g.b.z - g.a.z) / span;
+              for (const side of [-1, 1]) {
+                const n = Math.max(1, Math.round(gap / 4));
+                const seg = gap / n;
+                for (let k = 0; k < n; k++) {
+                  const d = side * (post + seg * (k + 0.5));
+                  const ls = createProp('lanternString', { seed: k });
+                  ls.position.set(mx + ux * d, 0, mz + uz * d);
+                  ls.rotation.y = o.rotation.y;
+                  ls.scale.set(seg / 4, 1, 1);
+                  solidRoots.push(ls);
+                  this.gateStrings.push({ x: ls.position.x, z: ls.position.z, len: seg });
+                }
+              }
+            }
           }
           this.archDraws.push({ x: o.position.x, z: o.position.z, yaw: o.rotation.y });
           solidRoots.push(o);

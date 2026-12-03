@@ -365,12 +365,13 @@ export class PadVisual {
     // Never under a HUD button or pill: first slide sideways a little (towards the middle), then drop the
     // label down onto its pad; if even that is covered (the pad itself is under the HUD) the label hides.
     // The bubble is drawn in the lower part of the label plane: its centre sits a little below the anchor.
-    const hits = (cx: number, ly: number) => avoid.find((r) => !(ly - 0.11 > r.y1 + 0.01 || ly + 0.11 < r.y0 - 0.01 || cx - 0.27 > r.x1 || cx + 0.27 < r.x0));
+    const hits = (cx: number, ly: number) => avoid.find((r) => !(ly - 0.11 > r.y1 + 0.01 || ly + 0.11 < r.y0 - 0.01 || cx - 0.3 > r.x1 || cx + 0.3 < r.x0));
     let ly = _lp.y - 0.03 + lift * 0.1;
     let y = 1.55 + this.hot * 0.15 + lift;
     let r = hits(_lp.x - over, ly);
     if (r) {
-      const need = r.x0 + r.x1 > 0 ? _lp.x - over + 0.27 - r.x0 : _lp.x - over - 0.27 - r.x1;
+      // (+0.01: clear the box, not just touch its edge, or the re-test below fails on rounding and the label flickers.)
+      const need = r.x0 + r.x1 > 0 ? _lp.x - over + 0.31 - r.x0 : _lp.x - over - 0.31 - r.x1;
       if (Math.abs(need) < 0.3 && !hits(_lp.x - over - need, ly)) {
         over += need;
         r = undefined;
