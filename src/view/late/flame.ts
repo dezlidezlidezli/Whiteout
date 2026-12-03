@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { audio } from '../../audio';
 import type { Sim, SimEvent } from '../../sim';
+import type { GuideReason } from '../../sim/guide';
 import { PropInstancer, trs } from '../instancer';
 import { animateCharacter, createProp, type CharacterRig } from '../models';
 import { backOut, clamp01, fxOf, glowSprite, hooksOf, rigOf, sfxAt, worldOf, type LateCtx, type LatePart } from './ctx';
@@ -48,34 +49,21 @@ interface LightView {
 
 const _v = new THREE.Vector3();
 
-/** Why the player holds the flame and what to do next (shown over them while carrying it). */
-export type FlameReason = 'setDown' | 'warm' | 'brazier' | 'beacon' | 'lamp';
-
-/**
- * Derived from the guide target the sim already computes. When the sim exposes its own machine-readable
- * reason, replace the body of this function with a read of that field (the rest keys off the reason).
- */
-export function flameReason(sim: Sim): FlameReason {
-  const m = sim.data.mech;
-  const g = sim.guide();
-  const id = g?.id ?? '';
-  if (id.startsWith('flame:')) return id === 'flame:hearth' ? 'setDown' : 'warm';
-  if (id === 'beacon') return 'beacon';
-  if (m.festivalLamps.some((l) => l.id === id)) return 'lamp';
-  if (m.braziers.some((b) => b.id === id && !sim.state.flame.lit[b.id])) return 'brazier';
-  return 'setDown';
-}
-
-const FLAME_LINES: Record<FlameReason, string> = {
-  setDown: 'Carrying the flame — stand still by the Hearth to set it down',
-  warm: 'Flame running low — warm it at the lit brazier',
-  brazier: 'Carrying the flame — carry it to the unlit brazier',
-  beacon: "Carrying the flame — carry it up to the Beacon's crown",
-  lamp: 'Carrying the flame — carry it to the festival lamp',
+/** One HUD line per guide reason while the flame is in play (the sim sets `reason` on its guide target). */
+const FLAME_LINES: Record<GuideReason, string> = {
+  flameSetDown: 'Carrying the flame — stand still by the Hearth to set it down',
+  flameToBrazier: 'Carry the flame to the unlit brazier',
+  flameToBeacon: "Carry the flame up to the Beacon's crown",
+  flameToLamp: 'Carry the flame to the festival lamp',
+  flameRelight: 'Flame running low — warm it at the Hearth or a lit brazier',
+  flameTake: 'Come to the fire with empty hands and stand still to take the flame',
+  flameStepOut: 'Step out of the circle and back in with empty hands to take the flame',
 };
 
-function flameLine(sim: Sim): string {
-  return FLAME_LINES[flameReason(sim)];
+/** What the flame line says right now ('' when the guide gives no flame reason). */
+export function flameLine(sim: Sim): string {
+  const r = sim.guide()?.reason;
+  return (r && FLAME_LINES[r]) || '';
 }
 const _q = new THREE.Quaternion();
 const _m = new THREE.Matrix4();
@@ -596,7 +584,7 @@ export class Flame implements LatePart {
     }
     // ...and above it, one line saying what the flame is for right now.
     const now = performance.now();
-    if (!(show && f.held)) this.sayText = '';
+    if (v.title || !this.on) this.sayText = '';
     else if (now > this.sayT || !this.sayText) {
       this.sayT = now + 300; // the guide is a path search: a few times a second is plenty
       this.sayText = flameLine(this.ctx.sim);

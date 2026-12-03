@@ -199,10 +199,10 @@ export class Hud {
       const info = housingInfo(sim);
       const n = info.next;
       let text = '';
-      if (n?.kind === 'cabin' && n.visible) text = `Camp is full — raise a cabin`;
+      if (n?.kind === 'cabin' && n.visible) text = 'Camp is full — build a cabin';
       else if (n?.kind === 'hearth' && n.visible) text = `Camp is full — raise the Hearth for ${n.tents} more tents`;
-      // Nothing to build yet: say what to do (the Hearth's raises bring the next homes, and cabins once built).
-      else if (n?.kind === 'cabin' || n?.kind === 'hearth') text = info.cabinsBuilt > 0 ? 'Camp is full — raise the Hearth for more tents and cabins' : 'Camp is full — raise the Hearth for more homes';
+      // Nothing to build yet: the next Hearth raise (unlocked by serving) is what makes room.
+      else if (n?.kind === 'cabin' || n?.kind === 'hearth') text = 'Camp is full — serve to raise the Hearth';
       if (!text) continue;
       this.hintedCap = e.capacity;
       this.toast(text, 'note');
@@ -442,12 +442,15 @@ export function pickBlocked(sim: Sim): boolean {
   const s = sim.state;
   const p = s.player;
   if (s.flame.held || p.stack.length >= p.capacity) return false;
-  const si = sim as unknown as { stationsInReach(): StationDef[]; moveX: number; moveZ: number };
-  const moving = Math.hypot(p.vx, p.vz) > 1.6 && Math.hypot(si.moveX ?? 0, si.moveZ ?? 0) > 0.3;
+  const m = sim.getMove();
+  const moving = Math.hypot(p.vx, p.vz) > 1.6 && Math.hypot(m.x, m.z) > 0.3;
+  // stationsInReach is the sim's own reach test (private there); without it, never nudge.
+  const si = sim as unknown as { stationsInReach?(): StationDef[] };
   if (!moving || typeof si.stationsInReach !== 'function') return false;
   const top = p.stack[p.stack.length - 1];
   for (const d of si.stationsInReach()) {
-    if (d.type === 'node' || d.id === p.returning) continue;
+    // Pressing into a station counts as standing still (the sim picks up then): only walking past is left.
+    if (d.type === 'node' || d.id === p.returning || sim.pressedToward(d.x, d.z)) continue;
     const it = sim.takeable(d.id);
     if (it && it !== top) return true;
   }
