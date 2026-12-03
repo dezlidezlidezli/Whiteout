@@ -58,6 +58,55 @@ function assert(cond, msg) {
       [x, z, sec, snap],
     );
 
+  /** Walk (headless steps at walking pace, stick pointing the way) from where the player is to (x, z), then
+   *  stand still there for `sec` seconds. Returns the flame state and the guide's target and reason. */
+  const walkTo = (x, z, sec = 0, snap = true) =>
+    fk(
+      ([x, z, sec, snap]) => {
+        const sim = window.__fk.sim;
+        const p = sim.state.player;
+        const speed = 4.5;
+        for (let i = 0; i < 600; i++) {
+          const dx = x - p.x;
+          const dz = z - p.z;
+          const d = Math.hypot(dx, dz);
+          if (d < 0.05) break;
+          const st = Math.min(d, speed / 60);
+          p.px = p.x;
+          p.pz = p.z;
+          p.x += (dx / d) * st;
+          p.z += (dz / d) * st;
+          p.vx = (dx / d) * speed;
+          p.vz = (dz / d) * speed;
+          sim.setMove(dx / d, dz / d);
+          sim.step(1 / 60);
+        }
+        for (let i = 0; i < Math.round(sec * 60); i++) {
+          p.x = p.px = x;
+          p.z = p.pz = z;
+          p.vx = p.vz = 0;
+          sim.setMove(0, 0);
+          sim.step(1 / 60);
+        }
+        if (snap) window.__fk.cheat.lateGo(x, z);
+        const f = sim.state.flame;
+        const g = sim.guide();
+        return { held: f.held, armed: f.armed, level: f.level, stack: p.stack.length, guide: g && { id: g.id, x: g.x, z: g.z, reason: g.reason } };
+      },
+      [x, z, sec, snap],
+    );
+  /** The flame HUD line once the HUD has caught up ('' when hidden). */
+  const sayLine = async () => {
+    await page.waitForTimeout(900);
+    return page.evaluate(() => document.querySelector('.fk-flame-say.fk-on')?.textContent ?? '');
+  };
+  const setQuest = (target) =>
+    fk((t) => {
+      const sim = window.__fk.sim;
+      sim.state.quest.index = t ? sim.data.quests.findIndex((q) => q.guide?.type === 'flame' && q.guide.target === t) : 0;
+      return sim.state.quest.index;
+    }, target);
+
   try {
     // ---------------------------------------------------------------- off
     await page.goto(URL + '?seed=51&fresh=1&skiptitle=1&mech=none', { waitUntil: 'load' });
@@ -76,11 +125,60 @@ function assert(cond, msg) {
     const trail = await fk(() => window.__fk.sim.data.mech.braziers.filter((b) => b.kind === 'trail').sort((a, b) => a.order - b.order));
     assert(trail.length === 7, 'seven trail braziers');
     const H = await fk(() => window.__fk.sim.data.camp.hearth);
-    let r = await standAt(H.x + 1.4, H.z + 0.8, 1.2);
+    const HR = await fk(() => window.__fk.sim.hearthRadius());
+    // Before the Trail of Light quest the flame is not offered: walking in empty-handed and waiting takes nothing.
+    await setQuest(null);
+    await walkTo(H.x + HR + 4, H.z + 1, 0.2);
+    let r = await walkTo(H.x + 1.4, H.z + 0.8, 1.5);
+    assert(!r.held, 'the flame is not offered before the Trail of Light quest');
+    assert((await sayLine()) === '', 'no flame line before the Trail of Light quest');
+    // From the Trail of Light quest on. Delivering logs to the Hearth, then standing still, does not take it.
+    assert((await setQuest('trail')) >= 0, 'Trail of Light quest set');
+    await walkTo(H.x + HR + 4, H.z + 1, 0.2);
+    await fk(() => { window.__fk.sim.state.player.stack = ['log', 'log']; });
+    r = await walkTo(H.x + 1.4, H.z + 0.8, 0.5);
+    await fk(() => { window.__fk.sim.state.player.stack = []; }); // the logs went on the fire
+    r = await walkTo(H.x + 1.4, H.z + 0.8, 1.5);
+    assert(!r.held && !r.armed, 'came in carrying logs: standing still at the Hearth does not take the flame');
+    assert(r.guide && r.guide.reason === 'flameStepOut' && /^leave:flame:/.test(r.guide.id), `guide says step out (${r.guide && r.guide.reason})`);
+    let line = await sayLine();
+    assert(/Step out/.test(line), `HUD line for flameStepOut ("${line}")`);
+    await shot('flame-stepout');
+    // Follow the guide: out of the circle, then back to the fire with empty hands.
+    r = await walkTo(r.guide.x, r.guide.z, 0.1);
+    assert(r.armed && r.guide && r.guide.reason === 'flameTake', `stepped out empty-handed: guide says take it (${r.guide && r.guide.reason})`);
+    line = await sayLine();
+    assert(/empty hands/.test(line), `HUD line for flameTake ("${line}")`);
+    r = await walkTo(H.x + 1.4, H.z + 0.8, 1.2);
     assert(r.held, 'flame taken at the Hearth');
     await page.waitForTimeout(1500);
     await shot('flame-taken');
     assert(await page.evaluate(() => !!document.querySelector('.fk-flame-meter.fk-on')), 'flame meter shows while carrying');
+    // Walk out with it: the guide (and the HUD line) points at the first unlit trail brazier.
+    r = await walkTo(H.x + HR + 3, H.z - 2, 0.1);
+    assert(r.held && r.guide && r.guide.reason === 'flameToBrazier', `carrying it: guide to the trail (${r.guide && r.guide.reason})`);
+    line = await sayLine();
+    assert(/unlit brazier/.test(line), `HUD line for flameToBrazier ("${line}")`);
+    // Too low to make it: relight first.
+    await fk(() => (window.__fk.sim.state.flame.level = 0.03));
+    r = await walkTo(H.x + HR + 3.2, H.z - 2, 0, false);
+    assert(r.guide && r.guide.reason === 'flameRelight', `low flame: guide says relight (${r.guide && r.guide.reason})`);
+    line = await sayLine();
+    assert(/running low/.test(line), `HUD line for flameRelight ("${line}")`);
+    await fk(() => (window.__fk.sim.state.flame.level = 1));
+    // Nothing to do with it: standing still anywhere in the set-down ring puts it down.
+    await setQuest(null);
+    r = await walkTo(H.x + HR + 1.5, H.z, 0.05, false);
+    assert(r.held && r.guide && r.guide.reason === 'flameSetDown', `quest does not need it: guide says set it down (${r.guide && r.guide.reason})`);
+    line = await sayLine();
+    assert(/set it down/.test(line), `HUD line for flameSetDown ("${line}")`);
+    r = await walkTo(H.x + HR + 1.5, H.z, 1.6, false);
+    assert(!r.held, 'standing still in the set-down ring sets the flame down');
+    // Back to the trail: out and in again, empty-handed.
+    await setQuest('trail');
+    await walkTo(H.x + HR + 4, H.z + 1, 0.2);
+    r = await walkTo(H.x + 1.4, H.z + 0.8, 1.2);
+    assert(r.held, 'taken again after stepping out and back in');
 
     // Light the first trail brazier.
     r = await standAt(trail[0].x, trail[0].z + 1.2, 0.3);
@@ -150,7 +248,12 @@ function assert(cond, msg) {
     await fk(() => window.__fk.cheat.lateBeacon(4));
     assert((await fk(() => window.__fk.sim.state.finale.phase)) === 'none', 'finished Beacon waits for the flame');
     r = await standAt(t7.x + 1.0, t7.z, 0.3, true);
-    await page.waitForTimeout(1200);
+    await setQuest('beacon');
+    r = await walkTo(t7.x + 1.0, t7.z, 0.05, false);
+    assert(r.held && r.guide && r.guide.reason === 'flameToBeacon', `guide to the Beacon's crown (${r.guide && r.guide.reason})`);
+    line = await sayLine();
+    assert(/Beacon/.test(line), `HUD line for flameToBeacon ("${line}")`);
+    await page.waitForTimeout(300);
     await shot('flame-to-beacon');
     const B = await fk(() => window.__fk.sim.data.mech.beacon);
     r = await standAt(B.x, B.z + B.reach - 0.5, 0.3, false);
@@ -179,8 +282,13 @@ function assert(cond, msg) {
     await page.waitForTimeout(1500);
     assert(await page.evaluate(() => !!document.querySelector('.fk-ord.fk-ord-fest')), 'Lantern Festival order card shows a lamp');
     await fk(() => window.__fk.cheat.timescale(0.0001));
-    r = await standAt(H.x + 1.4, H.z + 0.8, 1.2);
+    await walkTo(H.x + HR + 4, H.z + 1, 0.2);
+    r = await walkTo(H.x + 1.4, H.z + 0.8, 1.2);
     assert(r.held, 'flame taken for the festival');
+    r = await walkTo(H.x + HR + 3, H.z - 2, 0.05);
+    assert(r.guide && r.guide.reason === 'flameToLamp', `guide to a festival lamp (${r.guide && r.guide.reason})`);
+    line = await sayLine();
+    assert(/festival lamp/.test(line), `HUD line for flameToLamp ("${line}")`);
     const lamps = await fk(() => window.__fk.sim.data.mech.festivalLamps);
     for (let i = 0; i < lamps.length - 1; i++) await standAt(lamps[i].x + 0.5, lamps[i].z + 0.4, 0.15, false);
     const got = await fk(() => (window.__fk.sim.state.orders.find((o) => o.festival) || { got: -1 }).got);

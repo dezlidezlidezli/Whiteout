@@ -93,18 +93,32 @@ function assert(cond, msg) {
     });
     assert(Math.abs(rot) > 0.5, 'capstan rotor swings round with the player');
     await shot('crank-bellows');
+    // Visible sprites carrying a text, by pattern (the capstan counters and the forge's blast chip).
+    const spriteTexts = (re) =>
+      fk((src) => {
+        const re = new RegExp(src);
+        const t = [];
+        window.__fk.view.scene.traverse((o) => {
+          if (o.isSprite && o.visible && o.userData.text && re.test(o.userData.text)) t.push(o.userData.text);
+        });
+        return t;
+      }, re.source);
+    // Standing in the ring: the capstan counter shows turns and the blast (no dependence on how long ago the last turn was).
+    const inRing = await spriteTexts(/turn/);
+    assert(
+      inRing.some((l) => /forge blast/.test(l)) && inRing.every((l) => /^\d+ turns? · (forge blast|next cage) \d+%$/.test(l)),
+      `crank counter labelled while winding (${inRing.join(' | ')})`,
+    );
+    // At the forge (9 m from the capstan): the live blast reads on the forge's own multiplier chip.
     await fk(() => { const sim = window.__fk.sim; const c = sim.data.mech.cranks.find((k) => k.use === 'bellows'); const f = sim.stationDefs.get(c.target); window.__fk.cheat.lateGo(f.x - 1.4, f.z + 2.2); });
     await page.waitForTimeout(1500);
     await shot('crank-forge');
-    const labels = await fk(() => {
-      const t = [];
-      window.__fk.view.scene.traverse((o) => {
-        if (o.isSprite && o.visible && o.userData.text && /turn/.test(o.userData.text)) t.push(o.userData.text);
-      });
-      return t;
-    });
-    const bel = labels.find((l) => /forge blast/.test(l));
-    assert(!!bel && labels.every((l) => /^\d+ turns? · (forge blast|next cage) \d+%$/.test(l)), `crank counters are labelled (${labels.join(' | ')})`);
+    const chip = await spriteTexts(/^forge ×/);
+    const blastNow = await fk(() => { const sim = window.__fk.sim; const c = sim.data.mech.cranks.find((k) => k.use === 'bellows'); return sim.state.crank[c.id].blast; });
+    assert(
+      chip.length === 1 && Math.abs(parseFloat(chip[0].slice(7)) - (1 + 2 * blastNow)) < 0.11,
+      `forge shows the live blast at the forge (${chip.join(' | ')}, blast ${blastNow.toFixed(2)})`,
+    );
     const bag = await fk(() => {
       let found = null;
       window.__fk.view.scene.traverse((o) => {

@@ -281,7 +281,9 @@ export class Crank implements LatePart {
       const fill = c.use === 'bellows' ? st.blast : st.lift / 2;
       u.uFill.value += (fill - u.uFill.value) * Math.min(1, dt * 8);
 
-      // Counter label: while someone winds it or soon after a turn.
+      // Counter label over the capstan: while someone winds it, soon after a turn, or (bellows) near it while
+      // the blast is live. At the forge itself the blast reads on the forge's own "×1.8" chip (below), so the
+      // capstan counter stays a capstan-side thing.
       const recent = t - v.lastTurnT < 3 || inRing || (c.use === 'bellows' && st.blast > 0.02 && pd < 8);
       v.labelShow += ((recent && on && !title ? 1 : 0) - v.labelShow) * Math.min(1, dt * 6);
       v.bump = Math.max(0, v.bump - dt * 3);
@@ -332,6 +334,7 @@ export class Crank implements LatePart {
           if (v.forgeLabel.visible && key !== v.forgeKey) {
             v.forgeKey = key;
             drawMul(v.forgeCanvas, `×${key}`);
+            v.forgeLabel.userData.text = `forge ×${key}`;
             v.forgeTex.needsUpdate = true;
           }
           v.forgeLabel.position.set(f.x, worldOf(this.ctx.view).stationTop(f.id) + 0.7, f.z);
