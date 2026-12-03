@@ -148,9 +148,14 @@ The Great Beacon cannot be lit with a spark. Its fire is carried from the Hearth
 
 - **Taking it.** Standing still for 0.6 s within 2.2 m of a flame source (the Hearth, or any lit
   brazier in an open area) with an **empty pack** takes up the flame, but only while there is
-  something it could light. Both hands hold it: nothing is picked up, harvested or kept from a fish
-  leap while it is held. `flame.level` is 0–1.
-- **Setting it down.** Standing still for 1.2 s at the Hearth (or at any source once there is
+  something it could light and only once the player has been introduced to it (from the Trail of
+  Light quest on, or while a Lantern Festival order is open). Taking it is deliberate: the player
+  must have stepped into the source's circle already empty-handed (`flame.armed`); arriving with
+  anything in the pack (delivering logs) does not hand it over until they step out and back in.
+  Pressing the stick into the source counts as standing still. Both hands hold it: nothing is picked
+  up, harvested or kept from a fish leap while it is held. `flame.level` is 0–1.
+- **Setting it down.** Standing still (or pressing against the Hearth) for 1.2 s anywhere within
+  `hearthRadius + SET_DOWN_MARGIN` (2.5 m) of the Hearth's centre (or at any source once there is
   nothing left to light) sets it down. After taking or setting down, the player must move before the
   next one, so it never flickers.
 - **Guttering.** At a source the flame is restored to full. Outside warmth it burns down: on Beacon

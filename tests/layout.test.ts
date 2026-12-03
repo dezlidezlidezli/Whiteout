@@ -7,6 +7,9 @@ import { fitBoxes, HEARTH_FOOTPRINT, HEARTH_SOLID_R, MODEL_FOOTPRINT, TENT_SOLID
 import type { CounterDef, GameData, Vec2 } from '../src/data';
 import { Sim } from '../src/sim';
 import { queueSlotPos } from '../src/sim/agents';
+import { startFinale } from '../src/sim/finale';
+import { badGap, gapProblems, type GapSolid } from '../src/data/clearance';
+import { labelledSolids } from './gaps';
 
 /** The configuration under audit (both the shipped one, mechanics off, and every mechanic on). */
 let D: GameData = GAME_DATA;
@@ -643,6 +646,56 @@ for (const [name, data] of CONFIGS) describe(`world layout: ${name}`, () => {
     const THIN = new Set(['lampPost', 'flagPole', 'woodenArch', 'signBoard', 'bellows', 'toolRack', 'firewoodRack', 'dryingRack', 'marketStall', 'watchTower']);
     for (const a of D.dressing) for (const l of a.landmarks) expect(THIN.has(l.prop), `landmark ${l.prop}`).toBe(true);
   });
+  it('gaps between solids are walkable (>= 1.2 m) or visibly closed (<= 0.25 m), at every Hearth level', () => {
+    // Exempt (clearance.ts): two natural things (woods/rocks/tree line), and ice holes (not drawn solid).
+    const bad = new Set<string>();
+    const report = (sim: Sim, tag: string) => {
+      const all: GapSolid[] = labelledSolids(sim).map((l) => ({ owner: l.id.replace(/#\d+$/, ''), model: l.kind === 'wall' || l.kind === 'edge' || l.kind === 'hearth' ? l.kind : l.model ?? l.kind, shape: l.shape, x: l.x, z: l.z, r: l.r, hw: l.hw, hd: l.hd }));
+      for (let i = 0; i < all.length; i++) {
+        for (let j = i + 1; j < all.length; j++) {
+          const a = all[i];
+          const b = all[j];
+          if (Math.abs(a.x - b.x) > 12 || Math.abs(a.z - b.z) > 12) continue;
+          const g = badGap(a, b, all);
+          if (g !== null) bad.add(`${tag}: ${g.toFixed(2)} m between ${a.owner} (${a.x.toFixed(1)}, ${a.z.toFixed(1)}) and ${b.owner} (${b.x.toFixed(1)}, ${b.z.toFixed(1)})`);
+        }
+      }
+    };
+    expect(gapProblems(D).map(({ g, a, b }) => `${g.toFixed(2)} ${a.owner}/${b.owner}`)).toEqual([]);
+    for (let level = 1; level <= 5; level++) {
+      const sim = new Sim(D, { seed: 1 });
+      for (const p of D.pads) {
+        if (p.group || p.effects.some((e) => e.type === 'hearth' && e.level > level)) continue;
+        if ((p.requiresHearth ?? 0) > level) continue;
+        sim.completePad(p.id);
+      }
+      sim.setHearth(level);
+      for (let i = 0; i < 300; i++) sim.welcome();
+      sim.invalidateSolids();
+      report(sim, `Hearth ${level}`);
+      if (level === 5) {
+        startFinale(sim);
+        sim.advance(D.finale.lightingTime + D.finale.dawnTime + 0.5);
+        for (const p of D.pads) if (p.group === 'decor') sim.completePad(p.id);
+        report(sim, 'Open Season');
+      }
+    }
+    expect([...bad]).toEqual([]);
+  });
+
+  it('the start spot is open ground in clear view: no roof over it, clear of every solid, the fish crate close', () => {
+    const s = D.playerStart;
+    const sim = new Sim(D, { seed: 1 });
+    for (const o of sim.allSolids()) {
+      const d = o.kind === 'circle' ? Math.hypot(o.x - s.x, o.z - s.z) - o.r : Math.hypot(Math.max(0, Math.abs(o.x - s.x) - o.hw), Math.max(0, Math.abs(o.z - s.z) - o.hd));
+      expect(d, `solid at (${o.x}, ${o.z})`).toBeGreaterThan(1.0);
+    }
+    // Counters have roofs the camera dithers see-through when the player stands behind them.
+    for (const c of D.stations) if (c.type === 'counter') expect(Math.hypot(c.x - s.x, c.z - s.z), c.id).toBeGreaterThan(3.5);
+    const crate = D.stations.find((x) => x.id === 'crateA')!;
+    expect(Math.hypot(crate.x - s.x, crate.z - s.z)).toBeLessThan(5);
+  });
+
   it('the Hearth is a short walk from the Kettle Yard kettles (≤ 4 s)', () => {
     const k = D.stations.find((s) => s.id === 'kettleA')!;
     expect(Math.hypot(k.x - D.camp.hearth.x, k.z - D.camp.hearth.z) / D.balance.playerSpeed).toBeLessThan(4);

@@ -58,6 +58,7 @@ export class Sim {
   private solidCache: Solid[] | null = null;
   private rectCache: Rect[] | null = null;
   private padTickT = 0;
+  private stepDt = STEP;
   private nav: NavGrid | null = null;
   private navSolids: Solid[] | null = null;
   private navRects: Rect[] | null = null;
@@ -118,6 +119,7 @@ export class Sim {
     const s = this.state;
     s.time += dt;
     s.tick++;
+    this.stepDt = dt;
     const p = s.player;
     p.px = p.x;
     p.pz = p.z;
@@ -425,6 +427,24 @@ export class Sim {
 
   guide(): GuideTarget | null {
     return computeGuide(this);
+  }
+
+  /**
+   * Is the player pushing the stick into (x, z) without getting any closer (pressed against that station's
+   * solid, or sliding round it)? Counts as standing still for pick-ups and the flame. Walking past never
+   * qualifies: the stick has to point at the station (within ~45 degrees) while the distance to it stays put.
+   */
+  pressedToward(x: number, z: number): boolean {
+    const p = this.state.player;
+    if (this.state.skate.on) return false;
+    const ml = Math.hypot(this.moveX, this.moveZ);
+    const tx = x - p.x;
+    const tz = z - p.z;
+    const tl = Math.hypot(tx, tz);
+    if (ml < 0.3 || tl < 1e-6) return false;
+    if ((this.moveX * tx + this.moveZ * tz) / (ml * tl) < 0.7) return false;
+    const closing = ((p.x - p.px) * tx + (p.z - p.pz) * tz) / tl / this.stepDt;
+    return closing < 0.5;
   }
 
   /** The nav map: a grid over the valley derived from the current solid set only (rebuilt when it changes). */
@@ -796,7 +816,8 @@ export class Sim {
     for (const d of inReach) {
       for (let i = p.stack.length - 1; i >= 0; i--) {
         const it = p.stack[i];
-        const room = walking ? (d.type === 'pile' ? 0 : this.room(d.id, it, true)) : this.room(d.id, it);
+        const w = walking && !this.pressedToward(d.x, d.z);
+        const room = w ? (d.type === 'pile' ? 0 : this.room(d.id, it, true)) : this.room(d.id, it);
         if (room > 0) {
           p.stack.splice(i, 1);
           this.put(d.id, it);
@@ -863,9 +884,9 @@ export class Sim {
       if (!it) continue;
       // Just handed back here: don't scoop it straight up again, unless a quest or open pad needs it.
       if (d.id === p.returning && !this.neededItems().has(it)) continue;
-      // Walking past a station only tops up the item already on top; pause to start a new kind.
+      // Walking past a station only tops up the item already on top; pause (or press against it) to start a new kind.
       const top = p.stack[p.stack.length - 1];
-      const moving = Math.hypot(p.vx, p.vz) > 1.6 && Math.hypot(this.moveX, this.moveZ) > 0.3;
+      const moving = Math.hypot(p.vx, p.vz) > 1.6 && Math.hypot(this.moveX, this.moveZ) > 0.3 && !this.pressedToward(d.x, d.z);
       if (moving && top !== it) continue;
       this.take(d.id);
       if (d.type === 'pile' || d.type === 'processor') p.pickedFrom = d.id;
@@ -939,7 +960,7 @@ export class Sim {
       this.addStat('upgrades', 1);
       this.emit({ type: 'padComplete', pad: id });
       this.emit({ type: 'upgrade', pad: id, level: lv, cost: this.padCost(id), maxed: ps.done });
-      for (const e of def.effects) this.applyEffect(e, lv);
+      for (const e of def.effects) this.applyEffect(e, lv, def.label);
       this.refreshPads(true);
       return;
     }
@@ -948,12 +969,13 @@ export class Sim {
     ps.mats = { ...(def.materials ?? {}) };
     this.addStat('padsDone', 1);
     this.emit({ type: 'padComplete', pad: id });
-    for (const e of def.effects) this.applyEffect(e);
+    for (const e of def.effects) this.applyEffect(e, 1, def.label);
     this.refreshPads(true);
   }
 
-  /** Apply a pad effect. `level` is the pad level just reached (repeatable pads), 1 otherwise. */
-  applyEffect(e: Effect, level = 1): void {
+  /** Apply a pad effect. `level` is the pad level just reached (repeatable pads), 1 otherwise; `label` is the
+   * bought pad's label (carried on toolUpgrade / grant events for the celebration). */
+  applyEffect(e: Effect, level = 1, label = ''): void {
     const s = this.state;
     switch (e.type) {
       case 'unlock':
@@ -974,7 +996,7 @@ export class Sim {
       case 'tool': {
         const lv = (s.tools[e.tool] ?? 0) + 1;
         s.tools[e.tool] = lv;
-        this.emit({ type: 'toolUpgrade', tool: e.tool, level: lv });
+        this.emit({ type: 'toolUpgrade', tool: e.tool, level: lv, label });
         break;
       }
       case 'beacon':
@@ -984,7 +1006,8 @@ export class Sim {
         if (e.what === 'plough') s.plough.tier = Math.min(2, s.plough.tier + 1);
         else if (e.what === 'lantern') s.rescue.lantern = Math.min(2, s.rescue.lantern + 1);
         else s.skate.tier = 1;
-        this.emit({ type: 'toolUpgrade', tool: e.what === 'skates' ? 'auger' : e.what === 'plough' ? 'axe' : 'kettle', level: 0 });
+        // Not a tool upgrade: its own event (never a stand-in toolUpgrade).
+        this.emit({ type: 'grant', id: e.what, label });
         break;
       case 'decorate':
         for (const id of e.ids) s.unlocked[id] = true;

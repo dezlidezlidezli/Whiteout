@@ -42,7 +42,10 @@ export type SimEvent =
   | { type: 'courierDepart'; helper: string; item: ItemKind | null; n: number }
   /** item: what the sled carries (the first of its load, or the courier's item kind when empty); count = items. */
   | { type: 'courierArrive'; helper: string; at: 'source' | 'dest'; items: number; item: ItemKind | null; count: number }
-  | { type: 'toolUpgrade'; tool: ToolKind; level: number }
+  /** A tool pad was bought: `level` is the tool's new real tier, `label` the bought pad's label. */
+  | { type: 'toolUpgrade'; tool: ToolKind; level: number; label: string }
+  /** A pad granted equipment that is not a tool tier (`id`: 'plough' | 'lantern' | 'skates'); `label` = the pad's label. */
+  | { type: 'grant'; id: string; label: string }
   /** A repeatable (Open Season) upgrade pad was bought; `cost` is the next level's price. */
   | { type: 'upgrade'; pad: string; level: number; cost: number; maxed: boolean }
   | { type: 'decorate'; ids: string[] }

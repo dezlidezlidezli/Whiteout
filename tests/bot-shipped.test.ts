@@ -14,8 +14,8 @@ describe('headless campaign bot, shipped data', () => {
     expect(r.finished).toBe(true);
     expect(r.firstThaw).toBeLessThan(40);
     expect(r.firstPad).toBeLessThan(90);
-    expect(r.area1End).toBeGreaterThan(10 * min);
-    expect(r.area1End).toBeLessThan(13 * min);
+    expect(r.area1End).toBeGreaterThan(8.5 * min);
+    expect(r.area1End).toBeLessThan(11.5 * min);
     expect(r.area2End - r.area1End).toBeGreaterThan(13 * min);
     expect(r.area2End - r.area1End).toBeLessThan(25 * min);
     expect(r.area3End - r.area2End).toBeGreaterThan(16 * min);

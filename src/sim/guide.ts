@@ -4,7 +4,7 @@
 import type { CounterDef, ItemKind, NodeDef, PadDef, ProcessorDef, StationDef } from '../data/types';
 import { crankActive } from './crank';
 import { orderRoom } from './endless';
-import { beaconReady, flameSources, LOWLAND_FACTOR, nextTrail, wantsFlame } from './flame';
+import { beaconReady, flameOffered, flameSources, LOWLAND_FACTOR, nextTrail, SET_DOWN_MARGIN, sourceR } from './flame';
 import { deepSnowZones, forEachDeepCell } from './plough';
 import { diggable, glowRadius } from './rescue';
 import type { Sim } from './sim';
@@ -18,11 +18,52 @@ export interface GuideTarget {
   kind: 'station' | 'pad' | 'node' | 'embers' | 'spot';
   /** How close counts as "there" (metres from x/z). */
   reach: number;
+  /** Why the arrow points here, when the HUD should say so (set on every target while the flame is in hand). */
+  reason?: GuideReason;
 }
+
+/**
+ * Machine-readable reason for a guide target (for a HUD line):
+ * - 'flameSetDown': carrying the flame with nothing to do with it: stand still by the Hearth to set it down.
+ * - 'flameToBrazier' / 'flameToBeacon' / 'flameToLamp': carry it to the unlit trail brazier / the Beacon's crown /
+ *   a festival lamp (target id `light:<id>`).
+ * - 'flameRelight': it will not last to the goal: stand by the Hearth or a lit brazier to restore it.
+ * - 'flameTake': stand still by the Hearth (or a lit brazier) with empty hands to take up the flame.
+ * - 'flameStepOut': step out of the Hearth's circle and back in with empty hands to take up the flame.
+ */
+export type GuideReason = 'flameSetDown' | 'flameToBrazier' | 'flameToBeacon' | 'flameToLamp' | 'flameRelight' | 'flameTake' | 'flameStepOut';
 
 type Dest = GuideTarget;
 
+/** Hysteresis: the last target chosen per sim (runtime only, never saved). Choices between alternatives of the
+ * same kind (two kettles, two counters, two trees) keep it unless another is better by STICK metres. */
+const prevTarget = new WeakMap<Sim, { x: number; z: number }>();
+const STICK = 2.5;
+
 export function computeGuide(sim: Sim): GuideTarget | null {
+  const t = computeGuideRaw(sim);
+  if (t) prevTarget.set(sim, { x: t.x, z: t.z });
+  else prevTarget.delete(sim);
+  return t;
+}
+
+/** Distance for choosing between alternatives: the current target counts as STICK metres closer. */
+function cdist(sim: Sim, x: number, z: number): number {
+  const d = dist(sim, x, z);
+  const pt = prevTarget.get(sim);
+  return pt && Math.abs(pt.x - x) < 1e-6 && Math.abs(pt.z - z) < 1e-6 ? d - STICK : d;
+}
+
+/** Where to stand still to set the flame down (the Hearth's set-down ring; any source once nothing is left to light). */
+function setDownSpot(sim: Sim): GuideTarget {
+  const srcs = flameOffered(sim) ? flameSources(sim).filter((x) => x.id === 'hearth') : flameSources(sim);
+  const src = srcs.reduce((a, b) => (dist(sim, b.x, b.z) < dist(sim, a.x, a.z) ? b : a));
+  // Well inside the ring (hearthRadius + SET_DOWN_MARGIN), so stopping anywhere on arrival sets it down.
+  const reach = src.id === 'hearth' ? sim.hearthRadius() + Math.min(1.5, SET_DOWN_MARGIN - 0.6) : 1.3;
+  return { ...spot(src.x, src.z, `flame:${src.id}`, reach), reason: 'flameSetDown' };
+}
+
+function computeGuideRaw(sim: Sim): GuideTarget | null {
   const s = sim.state;
   const memo = s.guideMemo;
   if (memo && !s.player.stack.includes(memo)) s.guideMemo = null;
@@ -31,12 +72,8 @@ export function computeGuide(sim: Sim): GuideTarget | null {
   const g = q.guide ?? (q.goal.type === 'pad' ? undefined : { type: 'earn' as const });
   // Holding the flame when the goal doesn't need it (both hands are busy): set it down at the nearest source.
   const needsFlame = g?.type === 'flame' || ((g?.type === 'orders' || g?.type === 'openSeason') && s.orders.some((o) => o.festival));
-  if (s.flame.held && !needsFlame) {
-    // It can only be set down at the Hearth while there is still something it could light.
-    const srcs = wantsFlame(sim) ? flameSources(sim).filter((x) => x.id === 'hearth') : flameSources(sim);
-    const src = srcs.reduce((a, b) => (dist(sim, b.x, b.z) < dist(sim, a.x, a.z) ? b : a));
-    return spot(src.x, src.z, `flame:${src.id}`, src.id === 'hearth' ? sim.hearthRadius() + 0.65 : 1.3);
-  }
+  // It can only be set down at the Hearth while there is still something it could light.
+  if (s.flame.held && !needsFlame) return setDownSpot(sim);
   const wanted = wantedItems(sim, q.goal.type === 'pad' && !q.guide ? { pad: q.goal.pad } : g);
   // Carrying goods an Open Season order wants: hand those in first (that frees the pack) instead of unloading junk.
   const handIn = (g?.type === 'orders' || g?.type === 'openSeason') && s.player.stack.some((it) => orderRoom(sim, it) > 0);
@@ -106,12 +143,13 @@ function baseGuide(sim: Sim, g: import('../data/types').QuestGuide): GuideTarget
 function ordersGuide(sim: Sim): GuideTarget | null {
   const s = sim.state;
   const board = sim.stationDefs.get(sim.data.endless.board);
-  // Lantern Festival: carry a flame round the festival lamps (when the hands are free, or already holding it).
-  if (s.orders.some((o) => o.festival) && (s.flame.held || s.player.stack.length === 0 || s.orders.every((o) => o.festival))) {
+  const open = s.orders.filter((o): o is typeof o & { item: ItemKind } => o.got < o.n && !o.festival && o.item !== 'lanterns');
+  // Lantern Festival: carry a flame round the festival lamps when the hands are free, already holding it, or
+  // carrying nothing another order wants (then first put the pack away: the flame needs both hands).
+  if (s.orders.some((o) => o.festival) && (s.flame.held || s.player.stack.length === 0 || !open.some((o) => carrying(sim, o.item) > 0))) {
     const f = flameGuide(sim, 'festival');
     if (f) return f;
   }
-  const open = s.orders.filter((o): o is typeof o & { item: ItemKind } => o.got < o.n && !o.festival && o.item !== 'lanterns');
   if (!board || open.length === 0) return null;
   const dest = stTarget(board);
   for (const o of open) if (carrying(sim, o.item) > 0) return deliver(sim, o.item, dest);
@@ -133,6 +171,12 @@ function ordersGuide(sim: Sim): GuideTarget | null {
 /** Endless loop: buy any affordable upgrade or decoration, otherwise fill orders. */
 function openSeasonGuide(sim: Sim): GuideTarget | null {
   const s = sim.state;
+  // Holding a festival lantern: carry it round the lamps (or set it down) before anything else.
+  if (s.flame.held) {
+    const f = ordersGuide(sim);
+    if (f?.reason) return f;
+    return setDownSpot(sim);
+  }
   let pick: PadDef | null = null;
   let pc = Infinity;
   for (const def of sim.data.pads) {
@@ -374,7 +418,7 @@ function nearestDest(sim: Sim, item: ItemKind, ids: string[]): Dest | null {
       pen = cs.queue.length === 0 ? 8 : 0;
       pen += cs.stock * 0.6;
     }
-    const dd = dist(sim, d.x, d.z) + pen;
+    const dd = cdist(sim, d.x, d.z) + pen;
     if (dd < bd) {
       bd = dd;
       best = d;
@@ -417,7 +461,7 @@ function deliver(sim: Sim, item: ItemKind, dest: Dest): GuideTarget | null {
 /** Where to go to obtain `item`. With `near` (the processor it is for), prefer sources close to that processor. */
 function source(sim: Sim, item: ItemKind, depth: number, near?: { x: number; z: number }): GuideTarget | null {
   if (depth > 4) return null;
-  const cost = (x: number, z: number) => (near ? Math.hypot(x - near.x, z - near.z) + 0.5 * dist(sim, x, z) : dist(sim, x, z));
+  const cost = (x: number, z: number) => (near ? Math.hypot(x - near.x, z - near.z) + 0.5 * cdist(sim, x, z) : cdist(sim, x, z));
   // 1. Anything stocked.
   let best: Dest | null = null;
   let bd = Infinity;
@@ -438,7 +482,7 @@ function source(sim: Sim, item: ItemKind, depth: number, near?: { x: number; z: 
   if (best && best.kind !== 'node') return best;
   // 2. A processor that makes it.
   const producers = producersOf(sim, item).filter((d) => sim.isUsable(d.id));
-  producers.sort((a, b) => dist(sim, a.x, a.z) - dist(sim, b.x, b.z));
+  producers.sort((a, b) => cdist(sim, a.x, a.z) - cdist(sim, b.x, b.z));
   for (const pd of producers) {
     const st = sim.state.stations[pd.id] as ProcState;
     const r = sim.data.recipes[pd.recipe];
@@ -481,7 +525,7 @@ function nearestNode(sim: Sim, pred: (n: NodeDef) => boolean, near?: { x: number
     // A full pack can only work a node that still has room to spill onto the ground.
     if (full(sim) && st.ground >= d.groundCap) continue;
     // Stick with the tree we're chopping.
-    const dp = Math.hypot(d.x - p.x, d.z - p.z);
+    const dp = cdist(sim, d.x, d.z);
     const dd = (near ? Math.hypot(d.x - near.x, d.z - near.z) + 0.5 * dp : dp) - (p.working === d.id ? 3 : 0);
     if (dd < bd) {
       bd = dd;
@@ -536,7 +580,7 @@ function earn(sim: Sim): GuideTarget | null {
   let ps = 0;
   for (const e of s.emberPiles) {
     if (e.count < 6) continue;
-    const v = e.count / (dist(sim, e.x, e.z) + 12);
+    const v = e.count / (Math.max(0, cdist(sim, e.x, e.z)) + 12);
     if (v > ps) {
       ps = v;
       pile = e;
@@ -549,7 +593,8 @@ function earn(sim: Sim): GuideTarget | null {
   for (const d of sim.data.stations) {
     if (d.type !== 'counter' || !sim.isUsable(d.id)) continue;
     const cs = s.stations[d.id] as CounterState;
-    const score = cs.queue.length - cs.stock * 0.5;
+    const pt = prevTarget.get(sim);
+    const score = cs.queue.length - cs.stock * 0.5 + (pt && pt.x === d.x && pt.z === d.z ? 1.5 : 0);
     if (score > bq) {
       bq = score;
       best = d;
@@ -704,7 +749,7 @@ function emptyHands(sim: Sim): GuideTarget | null {
     let bd = Infinity;
     for (const d of sim.data.stations) {
       if (!sim.isUsable(d.id) || d.type === 'pile' || d.type === 'node' || d.type === 'shelf' || sim.room(d.id, it) <= 0) continue;
-      const dd = dist(sim, d.x, d.z);
+      const dd = cdist(sim, d.x, d.z);
       if (dd < bd) {
         bd = dd;
         best = d;
@@ -736,6 +781,10 @@ function s_flameLife(sim: Sim, peak: boolean): number {
   return peak ? sim.data.mech.flameLife : sim.data.mech.flameLife * LOWLAND_FACTOR;
 }
 
+function nextTrailIs(sim: Sim, id: string): boolean {
+  return nextTrail(sim)?.id === id;
+}
+
 function flameGuide(sim: Sim, target: 'trail' | 'beacon' | 'festival'): GuideTarget | null {
   const st = sim.state.flame;
   const m = sim.data.mech;
@@ -756,13 +805,30 @@ function flameGuide(sim: Sim, target: 'trail' | 'beacon' | 'festival'): GuideTar
     const n = nextTrail(sim);
     if (n && sim.state.areasOpen[n.area]) goal = { x: n.x, z: n.z, id: n.id, reach: 1.3 };
   }
-  if (!goal) return target === 'beacon' ? null : earn(sim);
+  // Holding it with nothing to light (or it cannot be taken up yet): set it down / carry on earning.
+  if (!goal) return st.held ? setDownSpot(sim) : target === 'beacon' ? null : earn(sim);
   const srcs = flameSources(sim);
   const nearGoal = (g: { x: number; z: number }) => srcs.reduce((a, b) => (Math.hypot(b.x - g.x, b.z - g.z) < Math.hypot(a.x - g.x, a.z - g.z) ? b : a));
-  const toSource = (s: { id: string; x: number; z: number }) => spot(s.x, s.z, `flame:${s.id}`, s.id === 'hearth' ? sim.hearthRadius() + 0.65 : 1.3);
+  const toSource = (s: { id: string; x: number; z: number }, reason: GuideReason): GuideTarget => ({
+    ...spot(s.x, s.z, `flame:${s.id}`, s.id === 'hearth' ? sim.hearthRadius() + 0.65 : 1.3),
+    reason,
+  });
   if (!st.held) {
     if (sim.state.player.stack.length > 0) return emptyHands(sim) ?? earn(sim);
-    return toSource(nearGoal(goal));
+    if (!flameOffered(sim)) return earn(sim);
+    const src = nearGoal(goal);
+    // Came into the source's circle carrying something: step out and back in with empty hands to take it.
+    const p = sim.state.player;
+    const r = sourceR(sim, src.id);
+    if (!st.armed && Math.hypot(src.x - p.x, src.z - p.z) <= r + 0.3) {
+      let dx = p.x - src.x;
+      let dz = p.z - src.z;
+      const l = Math.hypot(dx, dz) || 1;
+      dx /= l;
+      dz /= l;
+      return { x: src.x + dx * (r + 1.0), z: src.z + dz * (r + 1.0), id: `leave:flame:${src.id}`, kind: 'spot', reach: 0.4, reason: 'flameStepOut' };
+    }
+    return toSource(src, 'flameTake');
   }
   // Holding it: will it last to the goal? If not, restore at the nearest source first.
   // Metres it lasts: the milder valley cold until the peak, then the mountain's (wind ignored: lanes avoid it).
@@ -772,7 +838,8 @@ function flameGuide(sim: Sim, target: 'trail' | 'beacon' | 'festival'): GuideTar
   const budget = st.level * life * sim.data.balance.playerSpeed * 0.7;
   if (dist(sim, goal.x, goal.z) > budget) {
     const s = srcs.reduce((a, b) => (dist(sim, b.x, b.z) < dist(sim, a.x, a.z) ? b : a));
-    if (dist(sim, s.x, s.z) > 2.0) return toSource(s);
+    if (dist(sim, s.x, s.z) > 2.0) return toSource(s, 'flameRelight');
   }
-  return spot(goal.x, goal.z, `light:${goal.id}`, goal.reach);
+  const why: GuideReason = goal.id === 'beacon' ? 'flameToBeacon' : target === 'festival' && !nextTrailIs(sim, goal.id) ? 'flameToLamp' : 'flameToBrazier';
+  return { ...spot(goal.x, goal.z, `light:${goal.id}`, goal.reach), reason: why };
 }
