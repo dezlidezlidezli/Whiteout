@@ -35,6 +35,11 @@ export class SaveStore {
     }
   }
 
+  /**
+   * Write the save, keeping the previous one as the backup. On a full store (QuotaExceededError) the
+   * backup, which is older than this save, is dropped to make room and the write is retried, so the
+   * newest progress lands whenever it can. Returns false only if it could not be stored at all.
+   */
   write(json: string): boolean {
     const s = ls();
     if (!s) return false;
@@ -44,7 +49,13 @@ export class SaveStore {
       s.setItem(this.key, json);
       return true;
     } catch {
-      return false;
+      try {
+        s.removeItem(this.key + '.bak');
+        s.setItem(this.key, json);
+        return true;
+      } catch {
+        return false;
+      }
     }
   }
 

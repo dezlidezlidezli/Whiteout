@@ -23,6 +23,14 @@ export function createLiveAudio(): AudioApi & {
   let hidden = false;
   let timer: ReturnType<typeof setInterval> | null = null;
   let listening = false;
+  /**
+   * Set when the context is beyond repair: a 'running' context whose clock has stopped (reported on
+   * iOS after an interruption or lock/unlock: no sound until relaunch).
+   * The next touch then replaces the context with a fresh one.
+   */
+  let broken = false;
+  let clockAt = -1;
+  let clockWall = 0;
 
   const shouldRun = () => !userSuspended && !hidden;
 
@@ -52,15 +60,35 @@ export function createLiveAudio(): AudioApi & {
 
   function tryResume(): void {
     if (!ctx || !shouldRun()) return;
-    // 'interrupted' (iOS: phone call, Siri) and 'suspended' both need resume()
+    // 'interrupted' (iOS: phone call, Siri) and 'suspended' both need resume(); a refusal outside a
+    // gesture is expected and the next touch retries.
     if ((ctx.state as string) !== 'running') {
       ctx.resume().catch(() => {});
     }
   }
 
+  function nowMs(): number {
+    return typeof performance !== 'undefined' ? performance.now() : Date.now();
+  }
+
+  /** Watchdog: a running context's clock must advance. */
+  function checkClock(): void {
+    if (!ctx) return;
+    const wall = nowMs();
+    if (ctx.state !== 'running' || ctx.currentTime !== clockAt) {
+      clockAt = ctx.currentTime;
+      clockWall = wall;
+      return;
+    }
+    if (wall - clockWall > 2000) broken = true;
+  }
+
   function startTimer(): void {
     if (timer !== null || typeof setInterval === 'undefined') return;
+    clockWall = nowMs();
+    clockAt = -1;
     timer = setInterval(() => {
+      checkClock();
       if (engine && ctx && ctx.state === 'running') engine.update();
     }, 90);
   }
@@ -87,12 +115,50 @@ export function createLiveAudio(): AudioApi & {
   }
 
   function onGesture(): void {
+    if (!ctx || !shouldRun()) return;
+    if (broken) {
+      // inside a gesture, so the new context is allowed to start
+      setAudioSessionPlayback();
+      createContext();
+      tryResume();
+      playSilence();
+      startTimer();
+      return;
+    }
     // any later touch revives a context iOS interrupted or suspended behind our back
-    if (ctx && shouldRun() && (ctx.state as string) !== 'running') {
+    if ((ctx.state as string) !== 'running') {
       setAudioSessionPlayback();
       tryResume();
       playSilence();
     }
+  }
+
+  /** (Re)create the context and engine, restoring volumes, music mood and ambience. */
+  function createContext(): boolean {
+    const w = window as unknown as { AudioContext?: Ctor; webkitAudioContext?: Ctor };
+    const C = w.AudioContext ?? w.webkitAudioContext;
+    if (!C) return false;
+    const old = ctx;
+    ctx = null;
+    engine = null;
+    broken = false;
+    clockAt = -1;
+    clockWall = nowMs();
+    if (old) old.close().catch(() => {});
+    let c: AudioContext;
+    try {
+      c = new C({ latencyHint: 'interactive' });
+    } catch {
+      c = new C();
+    }
+    ctx = c;
+    engine = new Engine(c, c.destination, { sfx: volumes.sfx, music: volumes.music });
+    c.addEventListener('statechange', () => {
+      if (c === ctx && (c.state as string) !== 'running' && shouldRun()) tryResume();
+    });
+    if (Object.values(wantAmb).some((x) => x > 0)) engine.setAmbience(wantAmb, 0.5);
+    if (wantMood) engine.music(wantMood);
+    return true;
   }
 
   function addListeners(): void {
@@ -111,11 +177,6 @@ export function createLiveAudio(): AudioApi & {
     window.addEventListener('touchend', onGesture, opts);
     window.addEventListener('pointerdown', onGesture, opts);
     window.addEventListener('keydown', onGesture, opts);
-    if (ctx) {
-      ctx.addEventListener('statechange', () => {
-        if (ctx && (ctx.state as string) !== 'running' && shouldRun()) tryResume();
-      });
-    }
   }
 
   return {
@@ -123,20 +184,10 @@ export function createLiveAudio(): AudioApi & {
       if (typeof window === 'undefined') return;
       try {
         setAudioSessionPlayback();
-        if (!ctx) {
-          const w = window as unknown as { AudioContext?: Ctor; webkitAudioContext?: Ctor };
-          const C = w.AudioContext ?? w.webkitAudioContext;
-          if (!C) return;
-          try {
-            ctx = new C({ latencyHint: 'interactive' });
-          } catch {
-            ctx = new C();
-          }
-          engine = new Engine(ctx, ctx.destination, { sfx: volumes.sfx, music: volumes.music });
+        if (!ctx || broken) {
+          if (!createContext()) return;
           hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
           addListeners();
-          if (Object.values(wantAmb).some((x) => x > 0)) engine.setAmbience(wantAmb, 0.5);
-          if (wantMood) engine.music(wantMood);
         }
         tryResume();
         playSilence();

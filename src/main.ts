@@ -11,6 +11,7 @@ import { Joystick } from './ui/joystick';
 import { TitleScreen } from './ui/title';
 import { DebugOverlay } from './ui/debug';
 import { FrameStats } from './platform/perf';
+import { FramePacer } from './platform/pacing';
 import { View } from './view/view';
 import * as THREE from 'three';
 import { createLatePresentation } from './view/late'; // LATE-GAME HOOK
@@ -243,7 +244,7 @@ if (showTitle) {
 let debug: DebugOverlay | null = null;
 function toggleDebug(): void {
   if (debug) debug.toggle();
-  else debug = new DebugOverlay(uiRoot, frameStats, () => view.toggleCollisionDebug(), () => `tier ${view.quality} dpr ${view.dpr.toFixed(2)} ${canvas.width}x${canvas.height} refresh ${(1 / refresh).toFixed(0)}Hz`);
+  else debug = new DebugOverlay(uiRoot, frameStats, () => view.toggleCollisionDebug(), () => `tier ${view.quality} dpr ${view.dpr.toFixed(2)} ${canvas.width}x${canvas.height} refresh ${(1 / pacer.refresh).toFixed(0)}Hz`);
 }
 if (params.get('debug') === '1' || params.get('debug') === 'collision') toggleDebug();
 if (params.get('debug') === 'collision') view.toggleCollisionDebug(true);
@@ -257,10 +258,19 @@ for (const ev of ['touchend', 'click', 'keydown'] as const) {
 // ---- save / lifecycle
 let paused = false;
 let lost = false;
+let saveFailed = false;
 function save(): void {
   const a = performance.now();
-  store.write(sim.serialize());
+  let ok = false;
+  try {
+    ok = store.write(sim.serialize());
+  } catch {
+    ok = false;
+  }
   frameStats.lastSaveMs = performance.now() - a;
+  // Tell the player once (not on every autosave) if progress cannot be stored, e.g. a full device.
+  if (!ok && !saveFailed) hud.toast("Your progress couldn't be saved on this phone. Settings → Save code keeps a copy.", 'note');
+  saveFailed = !ok;
 }
 window.setInterval(() => {
   if (!paused) save();
@@ -274,10 +284,12 @@ installLifecycle(canvas, {
   resume: () => {
     paused = false;
     last = -1;
+    pacer.reset();
     audio.resume();
   },
   contextLost: () => {
     lost = true;
+    lostSince = -1;
   },
   contextRestored: () => {
     // Rebuild every GPU resource from scratch on a fresh view.
@@ -292,10 +304,32 @@ installLifecycle(canvas, {
     view.setSnow(snowLevel);
     view.warmup();
     lost = false;
+    lostSince = -1;
   },
 });
+/**
+ * iOS can lose the WebGL context while the app is in the background and does not always restore it.
+ * If the context stays lost for a few visible seconds, save and reload (the save is current, so the
+ * player only sees the splash) instead of leaving a frozen picture with no way out.
+ */
+let lostSince = -1;
+function checkLostContext(now: number): void {
+  if (document.visibilityState !== 'visible') {
+    lostSince = -1;
+    return;
+  }
+  if (lostSince < 0) lostSince = now;
+  else if (now - lostSince > 6000 && lostSince !== Infinity) {
+    lostSince = Infinity;
+    save();
+    window.location.reload();
+  }
+}
 window.addEventListener('resize', () => view.resize());
 window.visualViewport?.addEventListener('resize', () => view.resize());
+// iOS standalone: after a rotation or the keyboard closing, the final layout size can arrive after
+// the last resize event. A ResizeObserver on the canvas fires after layout, every time it changes.
+if ('ResizeObserver' in window) new ResizeObserver(() => view.resize()).observe(canvas);
 
 // ---- debug hook
 interface FkDebug {
@@ -432,8 +466,8 @@ let acc = 0;
 let firstFrame = true;
 /** Never run more than this many sim steps in one frame: after a hitch we drop time rather than lurch. */
 const MAX_STEPS = 4;
-/** Estimated display refresh interval (s); rAF timestamps are snapped to multiples of it. */
-let refresh = 1 / 60;
+/** Learns the display refresh interval; rAF deltas are snapped to multiples of it. */
+const pacer = new FramePacer();
 const projV = new THREE.Vector3();
 
 function loop(now: number): void {
@@ -441,13 +475,15 @@ function loop(now: number): void {
   if (last < 0) last = now;
   let dt = (now - last) / 1000;
   last = now;
-  if (paused || lost) return;
+  if (paused || lost) {
+    if (lost) checkLostContext(now);
+    return;
+  }
   // Frame pacing: learn the display interval (60/120 Hz, or 30 Hz in Low Power Mode) and snap
-  // noisy timestamps to whole multiples of it, so motion advances evenly every frame.
-  if (dt > 0.004 && dt < 0.05) refresh += (Math.min(dt, refresh * 1.5) - refresh) * 0.02;
-  const mult = Math.max(1, Math.round(dt / refresh));
-  if (Math.abs(dt - mult * refresh) < refresh * 0.3) dt = mult * refresh;
-  if (dt > 0.1) dt = 0.1;
+  // noisy timestamps to whole multiples of it, so motion advances evenly every frame without
+  // changing the long-run game speed (src/platform/pacing.ts).
+  dt = pacer.step(dt);
+  const refresh = pacer.refresh;
   autoQ.sample(dt, refresh);
   view.frameMs = autoQ.avgMs;
 

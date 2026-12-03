@@ -335,6 +335,10 @@ Rules:
   Crowd bodies and items outside the view are not sent to the GPU; yard dressing casts shadows through
   36 m tiles; small props do not cast. Models carry no hidden faces (undersides, buried caps), and static
   glows are baked into the body mesh so most props are one draw.
+  The fixed-step loop is paced by `src/platform/pacing.ts` (`FramePacer`): it learns the display interval
+  from the low part of recent frame times, snaps deltas to whole intervals and pays the snapping error
+  back gradually, so dropped frames neither speed the game up nor cause double steps
+  (`tests/pacing.test.ts`).
   Targets: 60 fps on recent iPhones, under about 150 draw calls and 300k triangles in view. With a
   176-villager Open Season save every measured view was within those targets (v0.1.163). The smoke
   test checks at most 4 sim steps per frame and per-frame JavaScript p95 under 8 ms.
@@ -379,7 +383,9 @@ Browser tests (Playwright, preinstalled globally; run against a dev server): `te
 (iPhone viewport, touch joystick, autoplay, save on update, pause, resize, context loss, frame budget,
 zero console errors), `tests/e2e/phases.cjs` (crowd drawing in every game phase, gate arches),
 `tests/e2e/mechanics.cjs`, `tests/e2e/late/late.cjs`, `crank.cjs`, `flame.cjs`, `smallphone.cjs` (credits button, orders tracker
-and finished-save import on 375×667 to 430×932 screens), and
+and finished-save import on 375×667 to 430×932 screens), `tests/e2e/ios.cjs` (frame pacing at 30/60/120 Hz
+with dropped frames, a cancelled or stale touch, keyboard scroll reset, a full storage area, a WebGL
+context that never returns, a stalled audio clock; its audio check needs the dev server), and
 `tests/audio/measure.cjs` (offline audio measurements). Visual work is verified with real screenshots
 at 390×844, device scale factor 2 or 3.
 

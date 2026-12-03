@@ -25,9 +25,16 @@ export class Joystick {
     window.addEventListener('pointermove', this.move, { passive: false });
     window.addEventListener('pointerup', this.up);
     window.addEventListener('pointercancel', this.up);
-    window.addEventListener('blur', () => {
+    // iOS does not always send pointerup/pointercancel when the app is switched away or the phone is
+    // locked mid-drag: release on anything that means the finger is no longer ours.
+    const drop = () => {
       this.release();
       this.keys.clear();
+    };
+    window.addEventListener('blur', drop);
+    window.addEventListener('pagehide', drop);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') drop();
     });
     window.addEventListener('keydown', (e) => {
       if (isEditable(e.target)) return;
@@ -45,6 +52,10 @@ export class Joystick {
   }
 
   private down = (e: PointerEvent) => {
+    // A primary pointer means no other finger is down: a pointer we still hold is stale (its
+    // pointerup/pointercancel never arrived). Without this the stick would stay stuck on its last
+    // vector and ignore every new touch, since touch pointer ids are never reused.
+    if (this.pid !== null && e.isPrimary && e.pointerId !== this.pid) this.release();
     const t = e.target as HTMLElement | null;
     if (t && t.closest('[data-ui]')) return;
     this.onTouch();

@@ -90,6 +90,23 @@ function hardenGestures(): void {
     if (!isEditable(e.target)) e.preventDefault();
   });
   document.addEventListener('dragstart', stop);
+  // iOS scrolls the (fixed, non-scrolling) page to keep a focused text field above the keyboard and
+  // sometimes leaves it scrolled after the keyboard closes: the game then sits shifted up with an
+  // empty strip at the bottom until relaunch. Scroll back once no text field has focus.
+  const unshift = () => {
+    if (isEditable(document.activeElement)) return;
+    const se = document.scrollingElement;
+    if (window.scrollY !== 0 || window.scrollX !== 0 || (se && (se.scrollTop !== 0 || se.scrollLeft !== 0))) {
+      window.scrollTo(0, 0);
+    }
+  };
+  document.addEventListener('focusout', (e) => {
+    if (isEditable(e.target)) {
+      window.setTimeout(unshift, 50);
+      window.setTimeout(unshift, 400); // after the keyboard's closing animation
+    }
+  });
+  window.visualViewport?.addEventListener('resize', unshift);
 }
 
 // ---------------------------------------------------------------- service worker
@@ -128,10 +145,18 @@ async function checkForUpdate(): Promise<void> {
   }
 }
 
+/** The game drew its first frame (`fk-ready`). */
+let gameReady = false;
+window.addEventListener('fk-ready', () => (gameReady = true), { once: true });
+
 function markUpdateReady(): void {
   if (state.updateReady) return;
   state.updateReady = true;
   window.dispatchEvent(new Event('fk-update-ready'));
+  // Way out of a broken deployment: an installed app has no reload button, and a version whose game
+  // never starts would otherwise only be replaced after a relaunch *and* a 10-minute break. If the
+  // game has not drawn a frame by now, nothing can be lost: switch to the new version at once.
+  if (!gameReady && !recentlyReloaded()) applyUpdate();
 }
 
 function watchInstalling(worker: ServiceWorker | null): void {
